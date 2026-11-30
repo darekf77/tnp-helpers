@@ -3396,10 +3396,18 @@ ${lastCommitMessage}
   //#region commands / gif from video
   gif(): void {
     //#region @backendFunc
-    const cwdToProcess = path.isAbsolute(this.firstArg)
-      ? path.dirname(this.firstArg)
-      : this.cwd;
-    const basenameToProcess = path.basename(this.firstArg);
+    if (!this.firstArg) {
+      Helpers.error(
+        `Please provide path to video (from which youi want gif)`,
+        false,
+        true,
+      );
+    }
+    const firstArg = crossPlatformPath(this.firstArg);
+    const cwdToProcess = crossPlatformPath(
+      path.isAbsolute(firstArg) ? path.dirname(firstArg) : this.cwd,
+    );
+    const basenameToProcess = path.basename(firstArg);
     const gifDownloadPath = crossPlatformPath([
       UtilsOs.getRealHomeDir(),
       'Downloads',

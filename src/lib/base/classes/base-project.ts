@@ -21,7 +21,7 @@ import {
 } from '../../models';
 import { UtilsTypescript } from '../../utils-typescript'; // @esmRemove
 
-import { BaseDocker } from './base-docker';
+import type { BaseDocker } from './base-docker';
 import { BaseFileFoldersOperations } from './base-file-folders-operations';
 import { BaseGit } from './base-git';
 import { BaseIgnoreHideHelpers } from './base-ignore-hide';
