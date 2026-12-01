@@ -1,6 +1,6 @@
 {
   "name": "tnp-helpers",
-  "version": "21.0.149",
+  "version": "21.0.150",
   "scripts": {
     "docs": "python3 -m mkdocs",
     "mkdocs": "python3 -m mkdocs",
