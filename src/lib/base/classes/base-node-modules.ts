@@ -160,11 +160,16 @@ export class BaseNodeModules<
   async remove(options?: { skipQuestion?: boolean }): Promise<void> {
     //#region @backendFunc
     options = options || {};
-    const deleteNodeModules = await UtilsTerminal.confirm({
-      message: `You are about delete ${config.folder.node_modules} (Yes -> continue, No -> skip action) ?`,
-      defaultValue: true,
-    });
-    if (options.skipQuestion || deleteNodeModules) {
+    const { skipQuestion } = options;
+    let deleteNodeModules = true;
+    if (!skipQuestion) {
+      deleteNodeModules = await UtilsTerminal.confirm({
+        message: `You are about delete ${config.folder.node_modules} (Yes -> continue, No -> skip action) ?`,
+        defaultValue: true,
+      });
+    }
+
+    if (deleteNodeModules) {
       Helpers.removeSymlinks(this.path);
       Helpers.remove(this.path, true);
     }
