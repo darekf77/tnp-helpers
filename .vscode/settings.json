@@ -51,7 +51,22 @@
     "webpack.*": true,
     ".eslintrc*": true,
     "tslint.*": true,
-    "!templates-subprojects/**/package.json": true
+    "!templates-subprojects/**/package.json": true,
+    "**/tmp-*": true,
+    "**/dist*": true,
+    "**/dist-*": true,
+    ".ai/examples": true,
+    "**/tmp*": true,
+    "index.js": true,
+    "index.js.map": true,
+    "index.d.ts": true,
+    "vitest.config-browser.ts": true,
+    "vitest.config-backend.ts": true,
+    "vitest.setup-browser.ts": true,
+    "vitest-angular-resources.plugin.ts": true,
+    "run.js": true,
+    "update-vscode-package-json.js": true,
+    "**/tsconfig*": true
   },
 
   "workbench.colorCustomizations": {
