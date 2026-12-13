@@ -5,6 +5,7 @@ import {
   spawn,
   UtilsFilesFoldersSync,
   UtilsI18n,
+  UtilsSecretEnv,
 } from 'tnp-core/src';
 import { child_process, crossPlatformPath, fse, path } from 'tnp-core/src';
 import { _, Utils } from 'tnp-core/src';
@@ -90,6 +91,7 @@ import {
   isFunctionExpression,
   isSetAccessorDeclaration,
   isBlock,
+  getJSDocTags,
 } from 'typescript'; // @esmRemove
 import type * as ts from 'typescript';
 
@@ -101,6 +103,99 @@ import {
 //#endregion
 
 export namespace UtilsTypescript {
+  //#region reset env.ts files variables
+  export function resetEncryptedEnvValues(content: string): string {
+    //#region @backendFunc
+    //#region @esmRemove
+    const sourceFile = createSourceFile(
+      'env.ts',
+      content,
+      ScriptTarget.Latest,
+      true,
+      ScriptKind.TS,
+    );
+
+    const replacements: {
+      start: number;
+      end: number;
+      value: string;
+    }[] = [];
+
+    const normalizeDefaultValue = (value: string): string => {
+      value = value.trim();
+
+      if (
+        (value.startsWith("'") && value.endsWith("'")) ||
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith('`') && value.endsWith('`'))
+      ) {
+        return value.slice(1, -1);
+      }
+
+      return value;
+    };
+
+    const toStringLiteral = (value: string): string => {
+      return `'${value
+        .replaceAll('\\', '\\\\')
+        .replaceAll("'", "\\'")
+        .replaceAll('\r', '\\r')
+        .replaceAll('\n', '\\n')}'`;
+    };
+
+    const visit = (node: ts.Node): void => {
+      if (isPropertyAssignment(node)) {
+        const initializer = node.initializer;
+
+        const defaultTag = getJSDocTags(node).find(
+          tag => tag.tagName.text === 'default',
+        );
+
+        const defaultValue =
+          typeof defaultTag?.comment === 'string'
+            ? normalizeDefaultValue(defaultTag.comment)
+            : undefined;
+
+        const isFunction = isArrowFunction(initializer);
+
+        const isEncrypted =
+          isFunction &&
+          initializer
+            .getText(sourceFile)
+            .includes('$$$TAON_ENCRYPTED_START$$$');
+
+        if (isEncrypted || defaultValue !== undefined) {
+          const value = toStringLiteral(defaultValue ?? '');
+
+          replacements.push({
+            start: initializer.getStart(sourceFile),
+            end: initializer.getEnd(),
+            value: isFunction ? `() => ${value}` : value,
+          });
+
+          return;
+        }
+      }
+
+      forEachChild(node, visit);
+    };
+
+    visit(sourceFile);
+
+    for (const replacement of replacements.sort((a, b) => b.start - a.start)) {
+      content =
+        content.slice(0, replacement.start) +
+        replacement.value +
+        content.slice(replacement.end);
+    }
+
+    return content;
+    //#endregion
+    return void 0 as any;
+    //#endregion
+  }
+  //#endregion
+
   //#region minify typescript source
   export function minifyTypescriptSource(content: string): string {
     //#region @backendFunc
