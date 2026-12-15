@@ -28,7 +28,6 @@
   "homepage": "https://github.com/darekf77/tnp-helpers#readme",
   "dependencies": {
     "7zip-bin": "~5.2.0",
-    "@@taon-dev/client-projects": "~21.0.0",
     "@angular-builders/custom-webpack": "~20.0.0",
     "@angular-devkit/build-angular": "~21.0.4",
     "@angular-devkit/core": "~21.0.4",
@@ -161,6 +160,7 @@
     "@taon-dev/analytics": "~21.0.0",
     "@taon-dev/api-workers": "~21.0.0",
     "@taon-dev/baseline": "~21.0.0",
+    "@taon-dev/client-projects": "~21.0.0",
     "@taon-dev/cloud": "~21.0.0",
     "@taon-dev/cms": "~21.0.0",
     "@taon-dev/core-docs": "~21.0.0",
