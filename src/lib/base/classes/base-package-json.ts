@@ -1,4 +1,4 @@
-import { config } from 'tnp-core/src';
+import { config, UtilsJson } from 'tnp-core/src';
 import { _, CoreModels, crossPlatformPath, path } from 'tnp-core/src';
 import { Helpers } from 'tnp-core/src';
 import { PackageJson as PackageJsonBase } from 'type-fest';
@@ -225,9 +225,12 @@ export class BasePackageJson extends BaseJsonFileReader<PackageJson> {
    * @returns object witl all deps from package json
    */
   allDepsFromPackageJson(packageJson: PackageJson) {
+    if (!packageJson) {
+      return {};
+    }
     return _.cloneDeep(
       _.merge({
-        ...PackageJsonDependencyObjArr.reduce((acc, depObj) => {
+        ...(PackageJsonDependencyObjArr || []).reduce((acc, depObj) => {
           return {
             ...acc,
             ...(packageJson[depObj] || {}),
@@ -459,15 +462,36 @@ export class BasePackageJson extends BaseJsonFileReader<PackageJson> {
   }
   //#endregion
 
+  updateDepsFromArgs(cwd: string, args: string[]) {
+    let locations: string[] = args.join(' ').trim() === '' ? [] : args;
+
+    if (_.isArray(locations)) {
+      locations = locations.map(l => {
+        if (path.isAbsolute(l)) {
+          return path.resolve(l);
+        }
+        return path.resolve(path.join(cwd, l));
+      });
+    }
+    this.updateDepsFrom(locations);
+  }
+
   //#region update deps from locations
   updateDepsFrom(locations: string[]) {
     //#region @backendFunc
     locations.forEach(location => {
-      const packageJson = Helpers.readJson(location, config.file.package_json);
+      const packageJson = UtilsJson.readJson([
+        location,
+        config.file.package_json,
+      ]);
       const deps = this.allDepsFromPackageJson(packageJson);
       Object.keys(deps).forEach(dep => {
         if (this.dependencies[dep]) {
-          this.dependencies[dep] = deps[dep];
+          this.updateDependency({
+            packageName: dep,
+            version: deps[dep],
+            createNewEntryIfNotExist: true,
+          });
         }
       });
     });

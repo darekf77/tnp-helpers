@@ -2229,20 +2229,10 @@ ${lastCommitMessage}
   //#endregion
 
   //#region commands / update deps from
+
   async updateDepsFrom() {
     //#region @backendFunc
-    let locations: string[] =
-      this.args.join(' ').trim() === '' ? [] : this.args;
-
-    if (_.isArray(locations)) {
-      locations = locations.map(l => {
-        if (path.isAbsolute(l)) {
-          return path.resolve(l);
-        }
-        return path.resolve(path.join(this.cwd, l));
-      });
-    }
-    this.project.packageJson.updateDepsFrom(locations);
+    this.project.packageJson.updateDepsFromArgs(this.cwd, this.args);
 
     this._exit();
     //#endregion
