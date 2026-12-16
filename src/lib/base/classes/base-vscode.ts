@@ -230,11 +230,7 @@ export class BaseVscodeHelpers<
     //   'tsconfig.json': 'json',
     // };
 
-    settings['files.associations'] = {
-      'tsconfig.json': 'plaintext',
-      '**/tsconfig.json': 'plaintext',
-      '**/tsconfig.*.json': 'plaintext',
-    };
+    settings['files.associations'] = {};
 
     settings['search.followSymlinks'] = false;
     settings['search.useIgnoreFiles'] = false;
