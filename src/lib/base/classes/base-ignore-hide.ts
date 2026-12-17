@@ -166,10 +166,7 @@ export class BaseIgnoreHideHelpers<
   }
   //#endregion
 
-  //#region public methods / write ignore files§
-  // TODO
-  public writeGitIgnore(): void {
-    //#region @backendFunc
+  protected beforeWriteGitIgnoreFiles(): string[] {
     let filesAndFoldersToIgnoreInGit = this.recursivePatternTransformFn([
       ...this.filesAndFoldersAlwaysIgnoredAndHidden(),
       ...this.getPatternsAlwaysIgnoredHidden(),
@@ -185,6 +182,14 @@ export class BaseIgnoreHideHelpers<
         ]),
       ];
     }
+    return filesAndFoldersToIgnoreInGit;
+  }
+
+  //#region public methods / write ignore files§
+  // TODO
+  public writeGitIgnore(): void {
+    //#region @backendFunc
+    let filesAndFoldersToIgnoreInGit = this.beforeWriteGitIgnoreFiles();
 
     Helpers.writeFile(
       path.join(this.project.location, '.gitignore'),
