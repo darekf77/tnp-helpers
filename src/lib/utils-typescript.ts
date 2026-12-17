@@ -92,6 +92,7 @@ import {
   isSetAccessorDeclaration,
   isBlock,
   getJSDocTags,
+  ExportAssignment,
 } from 'typescript'; // @esmRemove
 import type * as ts from 'typescript';
 
@@ -103,6 +104,74 @@ import {
 //#endregion
 
 export namespace UtilsTypescript {
+  //#region refactor env.ts satified
+
+  export function refactorEnvToSatisfies(content: string): string {
+    //#region @backendFunc
+    //#region @esmRemove
+    const sourceFile = createSourceFile(
+      'env.ts',
+      content,
+      ScriptTarget.Latest,
+      true,
+      ScriptKind.TS,
+    );
+
+    const defaultExport = sourceFile.statements.find(
+      (statement): statement is ExportAssignment =>
+        isExportAssignment(statement) &&
+        !statement.isExportEquals &&
+        isIdentifier(statement.expression),
+    );
+
+    if (!defaultExport) {
+      return content;
+    }
+
+    const exportedName = defaultExport.expression.getText(sourceFile);
+
+    for (const statement of sourceFile.statements) {
+      if (!isVariableStatement(statement)) {
+        continue;
+      }
+
+      for (const declaration of statement.declarationList.declarations) {
+        if (
+          !isIdentifier(declaration.name) ||
+          declaration.name.text !== exportedName ||
+          !declaration.type ||
+          !declaration.initializer ||
+          !isObjectLiteralExpression(declaration.initializer)
+        ) {
+          continue;
+        }
+
+        const type = declaration.type.getText(sourceFile);
+
+        if (type.replace(/\s+/g, '') !== 'Partial<EnvOptions>') {
+          continue;
+        }
+
+        const nameEnd = declaration.name.getEnd();
+        const typeEnd = declaration.type.getEnd();
+        const initializerEnd = declaration.initializer.getEnd();
+
+        return (
+          content.slice(0, nameEnd) +
+          content.slice(typeEnd, initializerEnd) +
+          ' satisfies Partial<EnvOptions>' +
+          content.slice(initializerEnd)
+        );
+      }
+    }
+
+    return content;
+    //#endregion
+    return void 0 as any;
+    //#endregion
+  }
+  //#endregion
+
   //#region reset env.ts files variables
   export function resetEncryptedEnvValues(content: string): string {
     //#region @backendFunc

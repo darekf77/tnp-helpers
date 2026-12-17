@@ -70,6 +70,7 @@ trim_trailing_whitespace = false
 /coverage
 /e2e
 /docs
+/native
 /node_modules
 *.md
 **/*.md
@@ -80,6 +81,9 @@ tsconfig*
 taon-config-standalone.schema.json
 taon-config-container.schema.json
 **/src/assets/**/*.*
+**/src/**/*.i18n.data.ts
+**/src/**/*.translation.ts
+**/src/**/*._auto-generated_.ts
 /.build
 /projects
 *.js
