@@ -93,6 +93,7 @@ import {
   isBlock,
   getJSDocTags,
   ExportAssignment,
+  isSatisfiesExpression,
 } from 'typescript'; // @esmRemove
 import type * as ts from 'typescript';
 
@@ -873,23 +874,17 @@ export namespace UtilsTypescript {
     //#region type helpers
 
     const isEnvOptionsType = (type: ts.TypeNode | undefined): boolean => {
-      if (!type) {
+      if (!type || !isTypeReferenceNode(type) || !isIdentifier(type.typeName)) {
         return false;
       }
 
       // EnvOptions
-      if (
-        isTypeReferenceNode(type) &&
-        isIdentifier(type.typeName) &&
-        type.typeName.text === 'EnvOptions'
-      ) {
+      if (type.typeName.text === 'EnvOptions') {
         return true;
       }
 
       // Partial<EnvOptions>
       if (
-        isTypeReferenceNode(type) &&
-        isIdentifier(type.typeName) &&
         type.typeName.text === 'Partial' &&
         type.typeArguments?.length === 1
       ) {
@@ -897,6 +892,53 @@ export namespace UtilsTypescript {
       }
 
       return false;
+    };
+
+    /**
+     * Unwraps expressions wrapped with:
+     *
+     * - satisfies
+     * - as
+     * - type assertions
+     * - parentheses
+     *
+     * Also detects EnvOptions type information
+     * declared inside these wrappers.
+     */
+    const unwrapExpression = (
+      expression: ts.Expression,
+    ): {
+      expression: ts.Expression;
+      hasEnvOptionsType: boolean;
+    } => {
+      let hasEnvOptionsType = false;
+
+      while (true) {
+        if (
+          isSatisfiesExpression(expression) ||
+          isAsExpression(expression) ||
+          isTypeAssertionExpression(expression)
+        ) {
+          if (isEnvOptionsType(expression.type)) {
+            hasEnvOptionsType = true;
+          }
+
+          expression = expression.expression;
+          continue;
+        }
+
+        if (isParenthesizedExpression(expression)) {
+          expression = expression.expression;
+          continue;
+        }
+
+        break;
+      }
+
+      return {
+        expression,
+        hasEnvOptionsType,
+      };
     };
 
     //#endregion
@@ -911,7 +953,9 @@ export namespace UtilsTypescript {
           continue;
         }
 
-        let initializer = property.initializer;
+        const { expression: initializer } = unwrapExpression(
+          property.initializer,
+        );
 
         // googleSecret: () => `...`
         if (isArrowFunction(initializer)) {
@@ -927,24 +971,6 @@ export namespace UtilsTypescript {
         // config: { ... }
         if (isObjectLiteralExpression(initializer)) {
           travelEnvObject(initializer);
-          continue;
-        }
-
-        // config: {
-        //   nested: {
-        //     ...
-        //   } as Something
-        // }
-        while (
-          isAsExpression(initializer) ||
-          isTypeAssertionExpression(initializer) ||
-          isParenthesizedExpression(initializer)
-        ) {
-          initializer = initializer.expression;
-        }
-
-        if (isObjectLiteralExpression(initializer)) {
-          travelEnvObject(initializer);
         }
       }
     };
@@ -953,29 +979,29 @@ export namespace UtilsTypescript {
 
     //#region find EnvOptions roots
 
+    const envObjects: ts.ObjectLiteralExpression[] = [];
+    const fallbackObjects: ts.ObjectLiteralExpression[] = [];
+
     const visit = (node: ts.Node): void => {
       if (isVariableDeclaration(node) && node.initializer) {
-        const initializer = node.initializer;
+        const { expression: initializer, hasEnvOptionsType } = unwrapExpression(
+          node.initializer,
+        );
 
-        // const env: EnvOptions = {...}
-        // const env: Partial<EnvOptions> = {...}
-        if (
-          isEnvOptionsType(node.type) &&
-          isObjectLiteralExpression(initializer)
-        ) {
-          travelEnvObject(initializer);
-          return;
-        }
+        if (isObjectLiteralExpression(initializer)) {
+          const isEnvOptions = isEnvOptionsType(node.type) || hasEnvOptionsType;
 
-        // const env = {...} as EnvOptions
-        // const env = {...} as Partial<EnvOptions>
-        if (
-          isAsExpression(initializer) &&
-          isEnvOptionsType(initializer.type) &&
-          isObjectLiteralExpression(initializer.expression)
-        ) {
-          travelEnvObject(initializer.expression);
-          return;
+          if (isEnvOptions) {
+            envObjects.push(initializer);
+            return;
+          }
+
+          // Only consider top-level variables for fallback.
+          const isTopLevel = node.parent?.parent?.parent === sourceFile;
+
+          if (isTopLevel) {
+            fallbackObjects.push(initializer);
+          }
         }
       }
 
@@ -983,6 +1009,14 @@ export namespace UtilsTypescript {
     };
 
     visit(sourceFile);
+
+    // Prefer explicitly typed environment objects.
+    if (envObjects.length > 0) {
+      envObjects.forEach(travelEnvObject);
+    } else if (fallbackObjects.length === 1) {
+      // Failsafe: exactly one untyped top-level object.
+      travelEnvObject(fallbackObjects[0]);
+    }
 
     //#endregion
 
