@@ -97,9 +97,14 @@ export class BaseFileFoldersOperations<
         if (Helpers.exists(sourcePath)) {
           if (Helpers.isFolder(sourcePath)) {
             Helpers.log(`Copying folder ${sourcePath} to ${destPath}`);
+            const filter = HelpersTaon.filterDontCopy(
+              ['node_modules', '.tnp', '.taon'],
+              proj.location,
+            );
             UtilsFilesFoldersSync.copy(sourcePath, destPath, {
               copySymlinksAsFiles: false,
               recursive: true,
+              filter,
             });
           } else {
             Helpers.log(`Copying file ${sourcePath} to ${destPath}`);
