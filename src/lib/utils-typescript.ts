@@ -10,6 +10,8 @@ import {
 import { child_process, crossPlatformPath, fse, path } from 'tnp-core/src';
 import { _, Utils } from 'tnp-core/src';
 import { Helpers } from 'tnp-core/src';
+import { randomBytes, randomUUID } from 'node:crypto'; // @backend @esmRemove
+import { Script } from 'node:vm'; // @backend @esmRemove
 import {
   createPrinter,
   createSourceFile,
@@ -94,6 +96,9 @@ import {
   getJSDocTags,
   ExportAssignment,
   isSatisfiesExpression,
+  isStringLiteralLike,
+  isNonNullExpression,
+  getTextOfJSDocComment,
 } from 'typescript'; // @esmRemove
 import type * as ts from 'typescript';
 
@@ -174,9 +179,11 @@ export namespace UtilsTypescript {
   //#endregion
 
   //#region reset env.ts files variables
+
   export function resetEncryptedEnvValues(content: string): string {
     //#region @backendFunc
     //#region @esmRemove
+
     const sourceFile = createSourceFile(
       'env.ts',
       content,
@@ -191,14 +198,127 @@ export namespace UtilsTypescript {
       value: string;
     }[] = [];
 
-    const normalizeDefaultValue = (value: string): string => {
-      value = value.trim();
+    const parseExpression = (text: string): ts.Expression | undefined => {
+      const file = createSourceFile(
+        'env-default.ts',
+        text,
+        ScriptTarget.Latest,
+        true,
+        ScriptKind.TS,
+      );
+
+      const statement = file.statements[0];
 
       if (
-        (value.startsWith("'") && value.endsWith("'")) ||
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith('`') && value.endsWith('`'))
+        file.statements.length !== 1 ||
+        !statement ||
+        !isExpressionStatement(statement) ||
+        statement.getEnd() !== text.length
       ) {
+        return undefined;
+      }
+
+      // Reject malformed expressions recovered by the TypeScript parser.
+      const { diagnostics } = transpileModule(text, {
+        fileName: 'env-default.ts',
+        reportDiagnostics: true,
+        compilerOptions: {
+          target: ScriptTarget.ESNext,
+          module: ModuleKind.ESNext,
+        },
+      });
+
+      if (diagnostics?.some(d => d.category === DiagnosticCategory.Error)) {
+        return undefined;
+      }
+
+      return statement.expression;
+    };
+
+    const executeDefault = (code: string, property: string): string => {
+      let script: Script;
+
+      try {
+        // Supports expressions: exec('crypto.randomBytes(32).toString("hex")')
+        script = new Script(`(${code}\n)`);
+      } catch {
+        try {
+          // Also supports statements with an explicit return.
+          script = new Script(`(() => {\n${code}\n})()`);
+        } catch {
+          throw new Error(`Invalid JavaScript @default for ${property}`);
+        }
+      }
+
+      let result: unknown;
+
+      try {
+        // Only execute trusted project configuration. VM is not a security sandbox.
+        result = script.runInNewContext(
+          {
+            crypto: { randomBytes, randomUUID },
+          },
+          {
+            timeout: 1000,
+            microtaskMode: 'afterEvaluate',
+          },
+        );
+      } catch {
+        // Avoid exposing code or generated secrets in error messages.
+        throw new Error(`Cannot execute @default for ${property}`);
+      }
+
+      if (
+        typeof result !== 'string' &&
+        typeof result !== 'number' &&
+        typeof result !== 'boolean' &&
+        typeof result !== 'bigint'
+      ) {
+        throw new Error(
+          `@default exec() for ${property} must return a string or another primitive value`,
+        );
+      }
+
+      return String(result);
+    };
+
+    const resolveDefaultValue = (raw: string, property: string): string => {
+      const value = raw.trim();
+
+      if (/^exec\s*\(/.test(value)) {
+        const expression = parseExpression(value);
+
+        if (
+          !expression ||
+          !isCallExpression(expression) ||
+          !isIdentifier(expression.expression) ||
+          expression.expression.text !== 'exec' ||
+          expression.arguments.length !== 1 ||
+          !isStringLiteralLike(expression.arguments[0])
+        ) {
+          throw new Error(
+            `Invalid @default for ${property}: expected exec('JavaScript')`,
+          );
+        }
+
+        return executeDefault(expression.arguments[0].text, property);
+      }
+
+      // Preserve existing plain and quoted @default values.
+      const quote = value[0];
+
+      if (
+        value.length >= 2 &&
+        (quote === "'" || quote === '"' || quote === '`') &&
+        value.endsWith(quote)
+      ) {
+        const expression = parseExpression(value);
+
+        // Decode real TypeScript string escapes, such as \n and \t.
+        if (expression && isStringLiteralLike(expression)) {
+          return expression.text;
+        }
+
         return value.slice(1, -1);
       }
 
@@ -206,27 +326,38 @@ export namespace UtilsTypescript {
     };
 
     const toStringLiteral = (value: string): string => {
-      return `'${value
-        .replaceAll('\\', '\\\\')
+      // JSON escaping covers backslashes, newlines, tabs, control characters,
+      // and lone surrogates. Keep Taon's single-quote style.
+      const escaped = JSON.stringify(value)
+        .slice(1, -1)
         .replaceAll("'", "\\'")
-        .replaceAll('\r', '\\r')
-        .replaceAll('\n', '\\n')}'`;
+        .replaceAll('\u2028', '\\u2028')
+        .replaceAll('\u2029', '\\u2029');
+
+      return `'${escaped}'`;
     };
 
     const visit = (node: ts.Node): void => {
       if (isPropertyAssignment(node)) {
         const initializer = node.initializer;
-
         const defaultTag = getJSDocTags(node).find(
           tag => tag.tagName.text === 'default',
         );
 
-        const defaultValue =
-          typeof defaultTag?.comment === 'string'
-            ? normalizeDefaultValue(defaultTag.comment)
-            : undefined;
+        let expression = initializer;
 
-        const isFunction = isArrowFunction(initializer);
+        while (
+          isParenthesizedExpression(expression) ||
+          isAsExpression(expression) ||
+          isSatisfiesExpression(expression) ||
+          isNonNullExpression(expression) ||
+          isTypeAssertionExpression(expression)
+        ) {
+          expression = expression.expression;
+        }
+
+        const isFunction =
+          isArrowFunction(expression) || isFunctionExpression(expression);
 
         const isEncrypted =
           isFunction &&
@@ -234,8 +365,16 @@ export namespace UtilsTypescript {
             .getText(sourceFile)
             .includes('$$$TAON_ENCRYPTED_START$$$');
 
-        if (isEncrypted || defaultValue !== undefined) {
-          const value = toStringLiteral(defaultValue ?? '');
+        if (isEncrypted || defaultTag) {
+          const defaultComment = getTextOfJSDocComment(defaultTag?.comment);
+          const defaultValue = defaultTag
+            ? resolveDefaultValue(
+                defaultComment ?? '',
+                node.name.getText(sourceFile),
+              )
+            : '';
+
+          const value = toStringLiteral(defaultValue);
 
           replacements.push({
             start: initializer.getStart(sourceFile),
@@ -264,6 +403,7 @@ export namespace UtilsTypescript {
     return void 0 as any;
     //#endregion
   }
+
   //#endregion
 
   //#region minify typescript source
