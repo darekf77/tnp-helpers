@@ -99,6 +99,9 @@ import {
   isStringLiteralLike,
   isNonNullExpression,
   getTextOfJSDocComment,
+  isReturnStatement,
+  isComputedPropertyName,
+  isSpreadAssignment,
 } from 'typescript'; // @esmRemove
 import type * as ts from 'typescript';
 
@@ -107,6 +110,7 @@ import {
   ngMergeConfigTemplate,
   serverNgPartTemplates,
 } from './utils-helpers/application-config-template';
+import { readFileSync, writeFileSync } from 'fs-extra'; // @backend @esmRemove
 //#endregion
 
 export namespace UtilsTypescript {
@@ -2212,8 +2216,9 @@ export namespace UtilsTypescript {
   //   );
   // };
 
-  /**
-   * Attempts to set or add an exported const with given name and value.
+  /** Replace the existing UtilsTypescript.setValueToVariableInTsFile export with this method.
+   * objectPath is explicit so a missing env.config credential can never become
+   * a top-level export by mistake. Existing calls without objectPath keep working.
    */
   export const setValueToVariableInTsFile = (
     tsAbsFilePath: string,
@@ -2222,142 +2227,303 @@ export namespace UtilsTypescript {
     options?: {
       skipAddIfNotExists?: boolean;
       useRawStringValue?: boolean;
+      /** Example: ['env', 'config'] updates or adds env.config[variableName]. */
+      objectPath?: readonly string[];
+      /** Refuse to overwrite non-empty existing initializers (credential setup). */
+      onlyIfEmpty?: boolean;
     },
   ): void => {
     //#region @backendFunc
     //#region @esmRemove
-    const sourceText = Helpers.readFile(tsAbsFilePath);
-    const sourceFile = createSourceFile(
-      tsAbsFilePath,
-      sourceText,
-      ScriptTarget.Latest,
-      /*setParentNodes */ true,
-    );
-    options = options || {};
-    const addIfNotExists = !options.skipAddIfNotExists;
-
-    // We'll build an AST transformer that modifies or inserts our variable declaration
-    const transformer = (context: TransformationContext) => {
-      const { factory } = context;
-
-      return (rootNode: SourceFile) => {
-        let variableFound = false;
-
-        const visit = (node: ts.Node): ts.Node => {
-          // Check for "export const <variableName> = ...;"
-          if (
-            isVariableStatement(node)
-            // && hasExportModifier(node.modifiers as any)
-          ) {
-            const declList = node.declarationList;
-            const newDeclarations = declList.declarations.map(decl => {
-              if (isIdentifier(decl.name) && decl.name.text === variableName) {
-                variableFound = true;
-
-                // Create a new initializer. If valueOfVariable is a string,
-                // we wrap it with quotes; otherwise, create a numeric or object literal.
-                let initializer: ts.Expression;
-                if (typeof valueOfVariable === 'string') {
-                  if (options.useRawStringValue) {
-                    initializer = factory.createIdentifier(valueOfVariable);
-                  } else {
-                    initializer = factory.createStringLiteral(valueOfVariable);
-                  }
-                } else if (typeof valueOfVariable === 'number') {
-                  initializer = factory.createNumericLiteral(valueOfVariable);
-                } else {
-                  // Fallback: wrap JSON string => parse with TS
-                  // Or you can create a more sophisticated approach for arrays/objects
-                  if (valueOfVariable === undefined) {
-                    console.warn(`[${config.frameworkName}-helpers][setValueToVariableInTsFile]
-
-                      SETTING VALUE OF VARIABLE TO UNDEFINED "${variableName}"
-
-                      `);
-                    initializer = factory.createIdentifier('undefined');
-                  } else {
-                    initializer = factory.createIdentifier(
-                      JSON.stringify(valueOfVariable),
-                    );
-                  }
-                }
-
-                // Return a new variable declaration with the updated initializer
-                return factory.updateVariableDeclaration(
-                  decl,
-                  decl.name,
-                  decl.exclamationToken,
-                  decl.type,
-                  initializer,
-                );
-              }
-              return decl;
-            });
-
-            // Return a new VariableStatement if we changed anything
-            return factory.updateVariableStatement(
-              node,
-              node.modifiers,
-              factory.updateVariableDeclarationList(declList, newDeclarations),
-            );
+    const sourceText = readFileSync(tsAbsFilePath, 'utf8');
+    const parse = (content: string) => {
+      const source = createSourceFile(
+        tsAbsFilePath,
+        content,
+        ScriptTarget.Latest,
+        true,
+        ScriptKind.TS,
+      );
+      // Do not write an invalid TypeScript file, or expose source text in errors.
+      if (
+        (
+          source as ts.SourceFile & {
+            parseDiagnostics?: readonly ts.Diagnostic[];
           }
+        ).parseDiagnostics?.length
+      ) {
+        throw new Error('Invalid TypeScript source or replacement expression');
+      }
+      return source;
+    };
+    const source = parse(sourceText);
+    const eol = sourceText.includes('\r\n') ? '\r\n' : '\n';
+    const raw =
+      typeof valueOfVariable === 'string' && options?.useRawStringValue;
+    const expression = raw
+      ? valueOfVariable
+      : (JSON.stringify(valueOfVariable) ?? 'undefined');
+    // Validate that raw code is exactly one expression (not extra statements).
+    const probe = parse(`const __taon_value = (${expression});`);
+    if (
+      probe.statements.length !== 1 ||
+      !isVariableStatement(probe.statements[0]) ||
+      probe.statements[0].declarationList.declarations.length !== 1
+    ) {
+      throw new Error('Expected a single replacement expression');
+    }
+    const propertyText = (name: string) =>
+      /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name);
+    const edits: Array<{ start: number; end: number; text: string }> = [];
+    const edit = (start: number, end: number, text: string) =>
+      edits.push({ start, end, text });
+    const skipAdd = !!options?.skipAddIfNotExists;
 
-          return visitEachChild(node, visit, context);
-        };
-
-        let updatedRoot = visitNode(rootNode, visit) as any;
-
-        // If variable not found and addIfNotExists === true, add a new export statement
-        if (!variableFound && addIfNotExists) {
-          // Create something like: export const <variableName> = <valueOfVariable>;
-          let initializer: ts.Expression;
-          if (typeof valueOfVariable === 'string') {
-            initializer = factory.createStringLiteral(valueOfVariable);
-          } else if (typeof valueOfVariable === 'number') {
-            initializer = factory.createNumericLiteral(valueOfVariable);
-          } else {
-            initializer = factory.createIdentifier(
-              JSON.stringify(valueOfVariable),
-            );
-          }
-
-          const newVarStatement = factory.createVariableStatement(
-            [factory.createModifier(SyntaxKind.ExportKeyword)],
-            factory.createVariableDeclarationList(
-              [
-                factory.createVariableDeclaration(
-                  factory.createIdentifier(variableName),
-                  /* exclamationToken */ undefined,
-                  /* type */ undefined,
-                  initializer,
-                ),
-              ],
-              NodeFlags.Const,
-            ),
-          );
-
-          // Append it to the end of the file
-          const newStatements = [...updatedRoot.statements, newVarStatement];
-          updatedRoot = factory.updateSourceFile(updatedRoot, newStatements);
+    const unwrap = (node: ts.Expression): ts.Expression => {
+      while (
+        isParenthesizedExpression(node) ||
+        isSatisfiesExpression(node) ||
+        isAsExpression(node) ||
+        isTypeAssertionExpression(node) ||
+        isNonNullExpression(node)
+      ) {
+        node = node.expression;
+      }
+      return node;
+    };
+    const isEmpty = (node: ts.Expression): boolean => {
+      node = unwrap(node);
+      if (isArrowFunction(node) || isFunctionExpression(node)) {
+        const body = node.body;
+        if (!isBlock(body)) {
+          return isEmpty(body);
         }
+        if (
+          body.statements.length === 1 &&
+          isReturnStatement(body.statements[0])
+        ) {
+          return (
+            !body.statements[0].expression ||
+            isEmpty(body.statements[0].expression)
+          );
+        }
+        return false;
+      }
+      return (
+        ((isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) &&
+          !node.text.trim()) ||
+        node.kind === SyntaxKind.NullKeyword ||
+        (isIdentifier(node) && node.text === 'undefined')
+      );
+    };
+    const replaceInitializer = (initializer: ts.Expression) => {
+      if (options?.onlyIfEmpty && !isEmpty(initializer)) {
+        throw new Error(
+          `Refusing to overwrite an existing TypeScript value: ${variableName}`,
+        );
+      }
+      edit(initializer.getStart(source), initializer.getEnd(), expression);
+    };
+    const propertyName = (
+      node: ts.ObjectLiteralElementLike,
+    ): string | undefined => {
+      if (!node.name) return undefined;
+      if (
+        isIdentifier(node.name) ||
+        isStringLiteral(node.name) ||
+        isNumericLiteral(node.name)
+      ) {
+        return node.name.text;
+      }
+      if (
+        isComputedPropertyName(node.name) &&
+        isStringLiteral(node.name.expression)
+      ) {
+        return node.name.expression.text;
+      }
+      return undefined;
+    };
+    const findProperty = (
+      object: ts.ObjectLiteralExpression,
+      name: string,
+    ): ts.PropertyAssignment | undefined => {
+      const matches = object.properties.filter(
+        prop => propertyName(prop) === name,
+      );
 
-        return updatedRoot;
-      };
+      if (matches.length > 1) {
+        throw new Error(`Duplicate TypeScript property: ${name}`);
+      }
+
+      const property = matches[0];
+
+      if (!property) {
+        return undefined;
+      }
+
+      if (!isPropertyAssignment(property)) {
+        throw new Error(`Expected a property assignment: ${name}`);
+      }
+
+      if (
+        object.properties
+          .slice(object.properties.indexOf(property) + 1)
+          .some(
+            prop =>
+              isSpreadAssignment(prop) ||
+              (!!prop.name &&
+                isComputedPropertyName(prop.name) &&
+                propertyName(prop) === undefined),
+          )
+      ) {
+        throw new Error(
+          `Ambiguous TypeScript property (later spread/computed member): ${name}`,
+        );
+      }
+
+      return property;
     };
 
-    // Apply the transformer
-    const result = transform(sourceFile, [transformer]);
-    const transformedSourceFile = result.transformed[0] as ts.SourceFile;
+    const asObject = (
+      initializer: ts.Expression | undefined,
+      name: string,
+    ): ts.ObjectLiteralExpression => {
+      const object = initializer && unwrap(initializer);
+      if (!object || !isObjectLiteralExpression(object)) {
+        throw new Error(`Expected an object literal at ${name}`);
+      }
+      return object;
+    };
+    const addProperty = (
+      object: ts.ObjectLiteralExpression,
+      name: string,
+      value: string,
+    ) => {
+      const close = object.getEnd() - 1;
+      const lineStart = sourceText.lastIndexOf('\n', close - 1) + 1;
+      const linePrefix = sourceText.slice(lineStart, close);
+      const indent = /^[ \t]*/.exec(linePrefix)?.[0] ?? '';
+      const onOwnLine = /^[ \t]*$/.test(linePrefix);
+      const property = `${indent}  ${propertyText(name)}: ${value},${eol}`;
+      edit(
+        onOwnLine ? lineStart : close,
+        onOwnLine ? lineStart : close,
+        onOwnLine ? property : `${eol}${property}${indent}`,
+      );
+      const last = object.properties[object.properties.length - 1];
+      if (last && !object.properties.hasTrailingComma) {
+        edit(last.getEnd(), last.getEnd(), ',');
+      }
+    };
 
-    // Print the new AST back to text
-    const printer = createPrinter();
-    const newContent = printer.printFile(transformedSourceFile);
+    if (options?.objectPath?.length) {
+      const [rootName, ...nested] = options.objectPath;
+      const roots = source.statements.flatMap(statement =>
+        isVariableStatement(statement)
+          ? statement.declarationList.declarations.filter(
+              decl => isIdentifier(decl.name) && decl.name.text === rootName,
+            )
+          : [],
+      );
+      if (roots.length !== 1) {
+        throw new Error(
+          `Expected exactly one root object variable: ${rootName}`,
+        );
+      }
+      let object = asObject(roots[0].initializer, rootName);
+      let added = false;
+      for (let i = 0; i < nested.length; i++) {
+        const name = nested[i];
+        const property = findProperty(object, name);
+        if (!property) {
+          if (skipAdd) return;
+          // If a spread/computed field could already populate this path, don't
+          // replace it blindly during credential setup.
+          if (
+            options.onlyIfEmpty &&
+            object.properties.some(
+              prop =>
+                isSpreadAssignment(prop) ||
+                (!!prop.name &&
+                  isComputedPropertyName(prop.name) &&
+                  propertyName(prop) === undefined),
+            )
+          ) {
+            throw new Error(
+              `Cannot safely add property to a dynamic object: ${name}`,
+            );
+          }
+          let value = `{ ${propertyText(variableName)}: ${expression} }`;
+          for (let j = nested.length - 1; j > i; j--) {
+            value = `{ ${propertyText(nested[j])}: ${value} }`;
+          }
+          addProperty(object, name, value);
+          added = true;
+          break;
+        }
+        object = asObject(property.initializer, name);
+      }
+      if (!added) {
+        const property = findProperty(object, variableName);
+        if (property) {
+          replaceInitializer(property.initializer);
+        } else if (!skipAdd) {
+          if (
+            options.onlyIfEmpty &&
+            object.properties.some(
+              prop =>
+                isSpreadAssignment(prop) ||
+                (!!prop.name &&
+                  isComputedPropertyName(prop.name) &&
+                  propertyName(prop) === undefined),
+            )
+          ) {
+            throw new Error(
+              `Cannot safely add property to a dynamic object: ${variableName}`,
+            );
+          }
+          addProperty(object, variableName, expression);
+        }
+      }
+    } else {
+      // Original variable-declaration behavior, including adding a missing export.
+      let found = false;
+      const visit = (node: ts.Node) => {
+        if (isVariableStatement(node)) {
+          for (const decl of node.declarationList.declarations) {
+            if (isIdentifier(decl.name) && decl.name.text === variableName) {
+              found = true;
+              if (decl.initializer) replaceInitializer(decl.initializer);
+              else edit(decl.getEnd(), decl.getEnd(), ` = ${expression}`);
+            }
+          }
+          return;
+        }
+        forEachChild(node, visit);
+      };
+      visit(source);
+      if (!found && !skipAdd) {
+        if (!/^[A-Za-z_$][\w$]*$/.test(variableName))
+          throw new Error('Invalid TypeScript variable name');
+        edit(
+          sourceText.length,
+          sourceText.length,
+          `${sourceText.endsWith(eol) ? '' : eol}export const ${variableName} = ${expression};${eol}`,
+        );
+      }
+    }
 
-    // Overwrite the file
-    Helpers.writeFile(tsAbsFilePath, newContent);
-    result.dispose();
+    if (edits.length) {
+      let updated = sourceText;
+      for (const { start, end, text } of edits.sort(
+        (a, b) => b.start - a.start,
+      )) {
+        updated = updated.slice(0, start) + text + updated.slice(end);
+      }
+      parse(updated);
+      writeFileSync(tsAbsFilePath, updated, 'utf8');
+    }
     //#endregion
-    return void 0 as any;
     //#endregion
   };
 
