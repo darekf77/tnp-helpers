@@ -13,6 +13,7 @@ import {
   TypeOfCommit,
   UtilsVSCode,
 } from '../../index';
+import { UtilsGit } from '../../utils-git';
 import { PULL_ACTION_NAME, PUSH_ACTION_NAME } from '../constants';
 import { translate } from '../translate';
 
@@ -26,7 +27,7 @@ export class BaseGit<
   //#region methods & getters / unstage all files
   unstageAllFiles(): void {
     //#region @backendFunc
-    HelpersTaon.git.unstageAllFiles(this.project.location);
+    UtilsGit.unstageAllFiles(this.project.location);
     //#endregion
   }
   //#endregion
@@ -34,7 +35,7 @@ export class BaseGit<
   //#region methods & getters / revert file changes
   revertFileChanges(fileReletivePath: string): void {
     //#region @backendFunc
-    HelpersTaon.git.revertFileChanges(this.project.location, fileReletivePath);
+    UtilsGit.revertFileChanges(this.project.location, fileReletivePath);
     //#endregion
   }
   //#endregion
@@ -46,15 +47,15 @@ export class BaseGit<
     branchName?: string,
   ): Promise<string> {
     //#region @backendFunc
-    const clondeFolderpath = await HelpersTaon.git.clone({
+    const clondeFolderpath = await UtilsGit.clone({
       cwd: this.project.location,
       url,
       destinationFolderName,
     });
     if (branchName) {
       try {
-        HelpersTaon.git.checkout(clondeFolderpath, branchName);
-        await HelpersTaon.git.pullCurrentBranch(clondeFolderpath, {
+        UtilsGit.checkout(clondeFolderpath, branchName);
+        await UtilsGit.pullCurrentBranch(clondeFolderpath, {
           askToRetry: true,
         });
       } catch (error) {}
@@ -70,7 +71,7 @@ export class BaseGit<
   //#region methods & getters / restore last version
   restoreLastVersion(relativeFilePath: string): void {
     //#region @backendFunc
-    HelpersTaon.git.restoreLastVersion(this.project.location, relativeFilePath);
+    UtilsGit.restoreLastVersion(this.project.location, relativeFilePath);
     //#endregion
   }
   //#endregion
@@ -78,7 +79,7 @@ export class BaseGit<
   //#region methods & getters / stage all files
   stageAllFiles(): void {
     //#region @backendFunc
-    HelpersTaon.git.stageAllFiles(this.project.location);
+    UtilsGit.stageAllFiles(this.project.location);
     //#endregion
   }
   //#endregion
@@ -86,7 +87,7 @@ export class BaseGit<
   //#region methods & getters / stage all files
   stageFile(relativeFilePath: string): void {
     //#region @backendFunc
-    HelpersTaon.git.stageFile(this.project.location, relativeFilePath);
+    UtilsGit.stageFile(this.project.location, relativeFilePath);
     //#endregion
   }
   //#endregion
@@ -94,15 +95,23 @@ export class BaseGit<
   //#region methods & getters / stash
   stash(options?: { onlyStaged?: boolean }): void {
     //#region @backendFunc
-    return HelpersTaon.git.stash(this.project.location, options);
+    return UtilsGit.stash(this.project.location, options);
     //#endregion
   }
   //#endregion
 
+  async hardSyncWithRemote(
+    options: { remoteName?: string; branchName?: string } = {},
+  ): Promise<'synced' | 'skipped'> {
+    //#region @backendFunc
+    return await UtilsGit.hardSyncWithRemote(this.project.location, options);
+    //#endregion
+  }
+
   //#region methods & getters / stash
   rebase(toBranch: string): void {
     //#region @backendFunc
-    return HelpersTaon.git.rebase(this.project.location, toBranch);
+    return UtilsGit.rebase(this.project.location, toBranch);
     //#endregion
   }
   //#endregion
@@ -110,7 +119,7 @@ export class BaseGit<
   //#region methods & getters / stash apply
   stashApply(): void {
     //#region @backendFunc
-    HelpersTaon.git.stashApply(this.project.location);
+    UtilsGit.stashApply(this.project.location);
     //#endregion
   }
   //#endregion
@@ -118,7 +127,7 @@ export class BaseGit<
   //#region methods & getters / fetch
   fetch(all = false): void {
     //#region @backendFunc
-    HelpersTaon.git.fetch(this.project.location, all);
+    UtilsGit.fetch(this.project.location, all);
     //#endregion
   }
   //#endregion
@@ -126,7 +135,7 @@ export class BaseGit<
   //#region methods & getters / reset files
   resetFiles(...relativePathes: string[]): void {
     //#region @backendFunc
-    return HelpersTaon.git.resetFiles(this.project.location, ...relativePathes);
+    return UtilsGit.resetFiles(this.project.location, ...relativePathes);
     //#endregion
   }
   //#endregion
@@ -134,7 +143,7 @@ export class BaseGit<
   //#region methods & getters / is inside git repo
   get isInsideGitRepo(): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.isInsideGitRepo(this.project.location);
+    return UtilsGit.isInsideGitRepo(this.project.location);
     //#endregion
   }
   //#endregion
@@ -150,7 +159,7 @@ export class BaseGit<
   //#region methods & getters / is git root
   get isGitRoot(): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.isGitRoot(this.project.location);
+    return UtilsGit.isGitRoot(this.project.location);
     //#endregion
   }
   //#endregion
@@ -158,7 +167,7 @@ export class BaseGit<
   //#region methods & getters / origin url
   get originURL(): string {
     //#region @backendFunc
-    return HelpersTaon.git.getOriginURL(this.project.location);
+    return UtilsGit.getOriginURL(this.project.location);
     //#endregion
   }
   //#endregion
@@ -166,7 +175,7 @@ export class BaseGit<
   //#region methods & getters / commit
   commit(commitMessage?: string): void {
     //#region @backendFunc
-    return HelpersTaon.git.commit(this.project.location, commitMessage);
+    return UtilsGit.commit(this.project.location, commitMessage);
     //#endregion
   }
   //#endregion
@@ -177,10 +186,7 @@ export class BaseGit<
    */
   addAndCommit(commitMessage: string): void {
     //#region @backendFunc
-    return HelpersTaon.git.stageAllAndCommit(
-      this.project.location,
-      commitMessage,
-    );
+    return UtilsGit.stageAllAndCommit(this.project.location, commitMessage);
     //#endregion
   }
   //#endregion
@@ -208,7 +214,7 @@ export class BaseGit<
     global = false,
   ): Promise<{ name?: string; email?: string }> {
     //#region @backendFunc
-    return await HelpersTaon.git.getUserInfo(this.project.location, global);
+    return await UtilsGit.getUserInfo(this.project.location, global);
     //#endregion
   }
 
@@ -217,7 +223,7 @@ export class BaseGit<
     global = false,
   ): Promise<void> {
     //#region @backendFunc
-    return await HelpersTaon.git.setUserInfos({
+    return await UtilsGit.setUserInfos({
       cwd: this.project.location,
       name,
       email,
@@ -228,29 +234,20 @@ export class BaseGit<
 
   isIgnoredInRepo(relativeFilePath: string): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.isIgnoredInRepo(
-      relativeFilePath,
-      this.project.location,
-    );
+    return UtilsGit.isIgnoredInRepo(relativeFilePath, this.project.location);
     //#endregion
   }
 
   isTrackedInRepo(relativeFilePath: string): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.isTrackedInRepo(
-      relativeFilePath,
-      this.project.location,
-    );
+    return UtilsGit.isTrackedInRepo(relativeFilePath, this.project.location);
     //#endregion
   }
 
   //#region methods & getters / stage all and commit
   stageAllAndCommit(commitMessage: string): void {
     //#region @backendFunc
-    return HelpersTaon.git.stageAllAndCommit(
-      this.project.location,
-      commitMessage,
-    );
+    return UtilsGit.stageAllAndCommit(this.project.location, commitMessage);
     //#endregion
   }
   //#endregion
@@ -264,7 +261,7 @@ export class BaseGit<
   }): Promise<boolean> {
     //#region @backendFunc
 
-    const res = await HelpersTaon.git.pushCurrentBranch(
+    const res = await UtilsGit.pushCurrentBranch(
       this.project.location,
       options,
     );
@@ -278,7 +275,7 @@ export class BaseGit<
   //#region methods & getters / all origins
   get allOrigins(): { origin: string; url: string }[] {
     //#region @backendFunc
-    return HelpersTaon.git.allOrigins(this.project.location);
+    return UtilsGit.allOrigins(this.project.location);
     //#endregion
   }
   //#endregion
@@ -286,7 +283,7 @@ export class BaseGit<
   //#region methods & getters / uncommited files
   get uncommitedFiles(): string[] {
     //#region @backendFunc
-    return HelpersTaon.git.uncommitedFiles(this.project.location);
+    return UtilsGit.uncommitedFiles(this.project.location);
     //#endregion
   }
   //#endregion
@@ -294,9 +291,7 @@ export class BaseGit<
   //#region methods & getters / there are some uncommited change
   get thereAreSomeUncommitedChange(): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.checkIfthereAreSomeUncommitedChange(
-      this.project.location,
-    );
+    return UtilsGit.checkIfthereAreSomeUncommitedChange(this.project.location);
     //#endregion
   }
   //#endregion
@@ -304,7 +299,7 @@ export class BaseGit<
   //#region methods & getters / there are some uncommited change except
   thereAreSomeUncommitedChangeExcept(filesList: string[] = []): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.thereAreSomeUncommitedChangeExcept(
+    return UtilsGit.thereAreSomeUncommitedChangeExcept(
       filesList,
       this.project.location,
     );
@@ -533,7 +528,7 @@ Please provide proper commit message for lastest changes in your project:
     const lastCommitMessage = this.lastCommitMessage() || '';
     return (
       lastCommitMessage.trim() ===
-      HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT()
+      UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT()
     );
     //#endregion
   }
@@ -545,7 +540,7 @@ Please provide proper commit message for lastest changes in your project:
    */
   meltActionCommits(): number {
     //#region @backendFunc
-    return HelpersTaon.git.meltActionCommits(this.project.location);
+    return UtilsGit.meltActionCommits(this.project.location);
     //#endregion
   }
   //#endregion
@@ -563,7 +558,7 @@ Please provide proper commit message for lastest changes in your project:
     commitWhenEmpty?: boolean,
   ): Promise<void> {
     //#region @backendFunc
-    return await HelpersTaon.git.tagAndPushToGitRepo(this.project.location, {
+    return await UtilsGit.tagAndPushToGitRepo(this.project.location, {
       newVersion,
       skipAskingQuestionBeforePush: autoReleaseUsingConfig,
       isCiProcess,
@@ -574,27 +569,27 @@ Please provide proper commit message for lastest changes in your project:
   //#endregion
 
   isInTemporaryGitOperation(): boolean {
-    return HelpersTaon.git.isInAnyTemporaryGitOperation(this.project.location);
+    return UtilsGit.isInAnyTemporaryGitOperation(this.project.location);
   }
 
   isRebasing(): boolean {
-    return HelpersTaon.git.isRebasing(this.project.location);
+    return UtilsGit.isRebasing(this.project.location);
   }
 
   isMerging(): boolean {
-    return HelpersTaon.git.isMerging(this.project.location);
+    return UtilsGit.isMerging(this.project.location);
   }
 
   isCherryPicking(): boolean {
-    return HelpersTaon.git.isCherryPicking(this.project.location);
+    return UtilsGit.isCherryPicking(this.project.location);
   }
 
   isReverting(): boolean {
-    return HelpersTaon.git.isReverting(this.project.location);
+    return UtilsGit.isReverting(this.project.location);
   }
 
   isBisecting(): boolean {
-    return HelpersTaon.git.isBisecting(this.project.location);
+    return UtilsGit.isBisecting(this.project.location);
   }
 
   //#region methods & getters / pull current branch
@@ -607,7 +602,7 @@ Please provide proper commit message for lastest changes in your project:
     defaultHardResetCommits?: number;
   }): Promise<void> {
     //#region @backendFunc
-    await HelpersTaon.git.pullCurrentBranch(this.project.location, {
+    await UtilsGit.pullCurrentBranch(this.project.location, {
       ...options,
     });
     GlobalTaskManager.addProgress(PULL_ACTION_NAME);
@@ -618,7 +613,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / current branch name
   get currentBranchName(): string {
     //#region @backendFunc
-    return HelpersTaon.git.currentBranchName(this.project.location);
+    return UtilsGit.currentBranchName(this.project.location);
     //#endregion
   }
   //#endregion
@@ -633,7 +628,7 @@ Please provide proper commit message for lastest changes in your project:
     created: string[];
   } {
     //#region @backendFunc
-    return HelpersTaon.git.getListOfCurrentGitChanges(this.project.location);
+    return UtilsGit.getListOfCurrentGitChanges(this.project.location);
     //#endregion
   }
   //#endregion
@@ -644,9 +639,7 @@ Please provide proper commit message for lastest changes in your project:
    */
   get listOfAllCurrentGitChanges(): string[] {
     //#region @backendFunc
-    const current = HelpersTaon.git.getListOfCurrentGitChanges(
-      this.project.location,
-    );
+    const current = UtilsGit.getListOfCurrentGitChanges(this.project.location);
     const changes = Utils.uniqArray([
       ...current.created,
       ...current.modified,
@@ -660,7 +653,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / get branches names by
   getBranchesNamesBy(pattern: string | RegExp): string[] {
     //#region @backendFunc
-    return HelpersTaon.git.getBranchesNames(this.project.location, pattern);
+    return UtilsGit.getBranchesNames(this.project.location, pattern);
     //#endregion
   }
   //#endregion
@@ -668,7 +661,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / reset soft HEAD
   resetSoftHEAD(HEAD = 1): void {
     //#region @backendFunc
-    HelpersTaon.git.resetSoftHEAD(this.project.location, HEAD);
+    UtilsGit.resetSoftHEAD(this.project.location, HEAD);
     //#endregion
   }
   //#endregion
@@ -676,7 +669,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / reset hard
   resetHard(options?: { HEAD?: number }): void {
     //#region @backendFunc
-    HelpersTaon.git.resetHard(this.project.location, options);
+    UtilsGit.resetHard(this.project.location, options);
     //#endregion
   }
   //#endregion
@@ -684,7 +677,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / count commits
   countCommits(): number {
     //#region @backendFunc
-    return HelpersTaon.git.countCommits(this.project.location);
+    return UtilsGit.countCommits(this.project.location);
     //#endregion
   }
   //#endregion
@@ -692,7 +685,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / has any commits
   hasAnyCommits() {
     //#region @backendFunc
-    return HelpersTaon.git.hasAnyCommits(this.project.location);
+    return UtilsGit.hasAnyCommits(this.project.location);
     //#endregion
   }
   //#endregion
@@ -700,7 +693,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / is in merge process
   get isInMergeProcess() {
     //#region @backendFunc
-    return HelpersTaon.git.isInMergeProcess(this.project.location);
+    return UtilsGit.isInMergeProcess(this.project.location);
     //#endregion
   }
   //#endregion
@@ -708,7 +701,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last commit date
   lastCommitDate(): Date | null {
     //#region @backendFunc
-    return HelpersTaon.git.lastCommitDate(this.project.location);
+    return UtilsGit.lastCommitDate(this.project.location);
     //#endregion
   }
   //#endregion
@@ -716,7 +709,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last commit hash
   lastCommitHash() {
     //#region @backendFunc
-    return HelpersTaon.git.lastCommitHash(this.project.location);
+    return UtilsGit.lastCommitHash(this.project.location);
     //#endregion
   }
   //#endregion
@@ -724,7 +717,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last commit message
   lastCommitMessage(): string {
     //#region @backendFunc
-    return HelpersTaon.git.lastCommitMessage(this.project.location);
+    return UtilsGit.lastCommitMessage(this.project.location);
     //#endregion
   }
   //#endregion
@@ -732,9 +725,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last commit message
   async penultimateCommitMessage(): Promise<string> {
     //#region @backendFunc
-    return await HelpersTaon.git.penultimateCommitMessage(
-      this.project.location,
-    );
+    return await UtilsGit.penultimateCommitMessage(this.project.location);
     //#endregion
   }
   //#endregion
@@ -742,10 +733,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / get commit message by index
   async getCommitMessageByIndex(index: number): Promise<string> {
     //#region @backendFunc
-    return await HelpersTaon.git.getCommitMessageByIndex(
-      this.project.location,
-      index,
-    );
+    return await UtilsGit.getCommitMessageByIndex(this.project.location, index);
     //#endregion
   }
   //#endregion
@@ -753,10 +741,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / get commit message by hash
   async getCommitMessageByHash(hash: string): Promise<string> {
     //#region @backendFunc
-    return await HelpersTaon.git.getCommitMessageByHash(
-      this.project.location,
-      hash,
-    );
+    return await UtilsGit.getCommitMessageByHash(this.project.location, hash);
     //#endregion
   }
   //#endregion
@@ -764,10 +749,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / get commit hash by index
   async getCommitHashByIndex(index: number): Promise<string> {
     //#region @backendFunc
-    return await HelpersTaon.git.getCommitHashByIndex(
-      this.project.location,
-      index,
-    );
+    return await UtilsGit.getCommitHashByIndex(this.project.location, index);
     //#endregion
   }
   //#endregion
@@ -775,7 +757,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / penultimate commit hash
   penultimateCommitHash(): string {
     //#region @backendFunc
-    return HelpersTaon.git.penultimateCommitHash(this.project.location);
+    return UtilsGit.penultimateCommitHash(this.project.location);
     //#endregion
   }
   //#endregion
@@ -783,7 +765,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / check tag exists
   checkTagExists(tag: string): boolean {
     //#region @backendFunc
-    return HelpersTaon.git.checkTagExists(tag, this.project.location);
+    return UtilsGit.checkTagExists(tag, this.project.location);
     //#endregion
   }
   //#endregion
@@ -798,7 +780,7 @@ Please provide proper commit message for lastest changes in your project:
     },
   ): void {
     //#region @backendFunc
-    return HelpersTaon.git.checkout(this.project.location, branchName, options);
+    return UtilsGit.checkout(this.project.location, branchName, options);
     //#endregion
   }
   //#endregion
@@ -813,7 +795,7 @@ Please provide proper commit message for lastest changes in your project:
 
   cleanRepoFromAnyFilesExceptDotGitFolder(): void {
     //#region @backendFunc
-    return HelpersTaon.git.cleanRepoFromAnyFilesExceptDotGitFolder(
+    return UtilsGit.cleanRepoFromAnyFilesExceptDotGitFolder(
       this.project.location,
     );
     //#endregion
@@ -826,7 +808,7 @@ Please provide proper commit message for lastest changes in your project:
     origin = 'origin',
   ): void {
     //#region @backendFunc
-    return HelpersTaon.git.checkoutFromTo(
+    return UtilsGit.checkoutFromTo(
       checkoutFromBranch,
       branch,
       origin,
@@ -844,7 +826,7 @@ Please provide proper commit message for lastest changes in your project:
    */
   lastTagNameForMajorVersion(majorVersion): string {
     //#region @backendFunc
-    return HelpersTaon.git.lastTagNameForMajorVersion(
+    return UtilsGit.lastTagNameForMajorVersion(
       this.project.location,
       majorVersion,
     );
@@ -855,7 +837,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last tag hash
   lastTagHash(): string {
     //#region @backendFunc
-    return HelpersTaon.git.lastTagHash(this.project.location);
+    return UtilsGit.lastTagHash(this.project.location);
     //#endregion
   }
   //#endregion
@@ -863,7 +845,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / remote origin url
   get remoteOriginUrl(): string {
     //#region @backendFunc
-    return HelpersTaon.git.getOriginURL(this.project.location);
+    return UtilsGit.getOriginURL(this.project.location);
     //#endregion
   }
   //#endregion
@@ -874,7 +856,7 @@ Please provide proper commit message for lastest changes in your project:
    */
   get remoteProvider(): string {
     //#region @backendFunc
-    return HelpersTaon.git.getRemoteProvider(this.project.location) || '';
+    return UtilsGit.getRemoteProvider(this.project.location) || '';
     //#endregion
   }
   //#endregion
@@ -882,7 +864,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / last tag version name
   get lastTagVersionName(): string {
     //#region @backendFunc
-    return HelpersTaon.git.lastTagVersionName(this.project.location) || '';
+    return UtilsGit.lastTagVersionName(this.project.location) || '';
     //#endregion
   }
   //#endregion
@@ -890,7 +872,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / staged files
   get stagedFiles(): string[] {
     //#region @backendFunc
-    return HelpersTaon.git.stagedFiles(this.project.location);
+    return UtilsGit.stagedFiles(this.project.location);
     //#endregion
   }
 
@@ -995,7 +977,7 @@ Please provide proper commit message for lastest changes in your project:
     Helpers.info(`Cloning ${this.project.name}...`);
 
     // copy instead cloning
-    await HelpersTaon.git.clone({
+    await UtilsGit.clone({
       cwd,
       url: this.project.git.remoteOriginUrl,
       destinationFolderName: newProjectName,
@@ -1049,9 +1031,9 @@ Please provide proper commit message for lastest changes in your project:
       setOrigin = 'http';
     }
     if (setOrigin === 'ssh') {
-      await HelpersTaon.git.changeRemoteFromHttpsToSSh(this.project.location);
+      await UtilsGit.changeRemoteFromHttpsToSSh(this.project.location);
     } else if (setOrigin === 'http') {
-      await HelpersTaon.git.changeRemoveFromSshToHttps(this.project.location);
+      await UtilsGit.changeRemoveFromSshToHttps(this.project.location);
     }
     //#endregion
   }
@@ -1116,10 +1098,7 @@ Please provide proper commit message for lastest changes in your project:
         } catch (error) {}
       }
 
-      await this.project.git.pullCurrentBranch({
-        askToRetry: true,
-        defaultHardResetCommits: 5,
-      });
+      await this.project.git.hardSyncWithRemote();
       await this._afterPullProcessAction(setOrigin, skipCloneGitChildren);
     }
 
@@ -1250,10 +1229,7 @@ Please provide proper commit message for lastest changes in your project:
 
   async backupBranch(branchName?: string): Promise<string> {
     //#region @backendFunc
-    return await HelpersTaon.git.backupBranch(
-      this.project.location,
-      branchName,
-    );
+    return await UtilsGit.backupBranch(this.project.location, branchName);
     //#endregion
   }
 
@@ -1338,7 +1314,7 @@ Please provide proper commit message for lastest changes in your project:
             useUpdateCommit: {
               name:
                 `Use temporary update commit ` +
-                `"${HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT()}" and force push`,
+                `"${UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT()}" and force push`,
             },
             provideCommitMessage: {
               name: 'Provide commit message and force push',
@@ -1374,7 +1350,7 @@ Please provide proper commit message for lastest changes in your project:
             force = true;
             forcePushNoQuestion = true;
             overrideCommitMessage =
-              HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT();
+              UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT();
           }
 
           if (action === 'provideCommitMessage') {
@@ -1767,16 +1743,12 @@ Please provide proper commit message for lastest changes in your project:
       }
 
       if (!argsCommitData.message) {
-        argsCommitData.message =
-          HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT();
+        argsCommitData.message = UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT();
       }
       commitData = argsCommitData;
     }
 
-    if (
-      commitData.message !==
-      HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT()
-    ) {
+    if (commitData.message !== UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT()) {
       const { from, to } = this.transalteGitCommitFromArgs();
       if (from && to) {
         commitData.message = _.kebabCase(
@@ -1803,10 +1775,7 @@ Please provide proper commit message for lastest changes in your project:
   //#region methods & getters / get changed files in commit by hash
   async getChangedFilesInCommitByHash(hash: string): Promise<string[]> {
     //#region @backendFunc
-    return HelpersTaon.git.getChangedFilesInCommitByHash(
-      this.project.location,
-      hash,
-    );
+    return UtilsGit.getChangedFilesInCommitByHash(this.project.location, hash);
     //#endregion
   }
   //#endregion
@@ -1817,7 +1786,7 @@ Please provide proper commit message for lastest changes in your project:
    */
   async getChangedFilesInCommitByIndex(index: number): Promise<string[]> {
     //#region @backendFunc
-    return HelpersTaon.git.getChangedFilesInCommitByIndex(
+    return UtilsGit.getChangedFilesInCommitByIndex(
       this.project.location,
       index,
     );
@@ -1842,10 +1811,7 @@ Please provide proper commit message for lastest changes in your project:
       options.prefix ??
       `${fillStringWithSpaceUpTo(`[${this.project.name}]`, 40, '.')} `;
 
-    return await HelpersTaon.git.changesSummary(
-      this.project.location,
-      options.prefix,
-    );
+    return await UtilsGit.changesSummary(this.project.location, options.prefix);
     //#endregion
   }
   //#endregion

@@ -6,10 +6,9 @@ import {
 } from 'tnp-core/src';
 import { _, crossPlatformPath, path } from 'tnp-core/src';
 
-import { HelpersTaon } from '../index';
+import { UtilsGit } from '../utils-git';
 
 export class LinkedProject {
-
   //#region static
 
   //#region static / from
@@ -36,10 +35,9 @@ export class LinkedProject {
     currentRemoteUrl?: string,
     currentBranch?: string,
   ) {
-
     //#region @backendFunc
     const isProperCurrentRemoteUrl =
-      currentRemoteUrl && HelpersTaon.git.isValidRepoUrl(currentRemoteUrl);
+      currentRemoteUrl && UtilsGit.isValidRepoUrl(currentRemoteUrl);
 
     const repoUrl = isProperCurrentRemoteUrl
       ? currentRemoteUrl.replace(
@@ -54,7 +52,6 @@ export class LinkedProject {
       relativeClonePath: projectName,
     });
     //#endregion
-
   }
   //#endregion
 
@@ -66,7 +63,6 @@ export class LinkedProject {
       checkAlsoNonRepos?: boolean;
     },
   ): LinkedProject[] {
-
     //#region @backendFunc
     options = options || ({} as any);
     const { recursive, checkAlsoNonRepos } = options;
@@ -107,12 +103,12 @@ export class LinkedProject {
           return true;
         }
 
-        return HelpersTaon.git.isGitRoot(folderAbsPath);
+        return UtilsGit.isGitRoot(folderAbsPath);
       })
       .map(folderAbsPath => {
         const relativePath = folderAbsPath.replace(insideLocation + '/', '');
         const projectName = path.basename(relativePath);
-        const currentParentUrl = HelpersTaon.git.getOriginURL(folderAbsPath);
+        const currentParentUrl = UtilsGit.getOriginURL(folderAbsPath);
         return LinkedProject.from({
           repoUrl: currentParentUrl ? currentParentUrl : void 0,
           relativeClonePath: projectName,
@@ -123,7 +119,6 @@ export class LinkedProject {
     // });
     return detectedLinkedProjects;
     //#endregion
-
   }
   //#endregion
 
@@ -134,18 +129,22 @@ export class LinkedProject {
    * embede inside another project
    */
   internalRealtiveProjectPath?: string;
+
   /**
    * don't access directly, use remoteUrl() instead
    */
   repoUrlSsh?: string;
+
   /**
    * don't access directly, use remoteUrl() instead
    */
   repoUrlHttp?: string;
+
   /**
    * don't access directly, use remoteUrl() instead
    */
   repoUrl?: string;
+
   /**
    * url for git repo
    */
@@ -160,32 +159,31 @@ export class LinkedProject {
   }
 
   public remoteUrlTransformed(setOrigin: 'ssh' | 'http'): string {
-
     //#region @backendFunc
     let url = this.remoteUrl();
     if (setOrigin === 'ssh') {
       if (this.repoUrlSsh) {
         return this.repoUrlSsh;
       }
-      url = HelpersTaon.git.originHttpToSsh(url);
+      url = UtilsGit.originHttpToSsh(url);
     } else if (setOrigin === 'http') {
       if (this.repoUrlHttp) {
         return this.repoUrlHttp;
       }
-      url = HelpersTaon.git.originSshToHttp(url);
+      url = UtilsGit.originSshToHttp(url);
     }
     return url;
     //#endregion
-
   }
 
   defaultBranch?: string;
+
   purpose?: string;
+
   relativeClonePath?: string;
 }
 
 export class LinkedPorjectsConfig {
-
   //#region static
 
   //#region static / from
@@ -207,7 +205,10 @@ export class LinkedPorjectsConfig {
   //#endregion
 
   prefix?: string;
+
   skipRecrusivePush?: boolean;
+
   resetOnlyChildren?: boolean;
+
   projects: LinkedProject[];
 }

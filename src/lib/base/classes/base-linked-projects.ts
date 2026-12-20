@@ -18,6 +18,7 @@ import {
   LinkedPorjectsConfig,
   SshOrHttpOrigin,
 } from '../../index';
+import { UtilsGit } from '../../utils-git';
 import { UtilsTypescript } from '../../utils-typescript';
 
 import { BaseFeatureForProject } from './base-feature-for-project';
@@ -142,10 +143,10 @@ export class BaseLinkedProjects<
     const linkedProjectsConfig = this.getLinkedProjectsConfig();
     const linkedProjectToAdd = LinkedProject.from(linkedProject);
 
-    const newProjRemoteHttpUrl = HelpersTaon.git.originSshToHttp(
+    const newProjRemoteHttpUrl = UtilsGit.originSshToHttp(
       linkedProjectToAdd.remoteUrl(),
     );
-    const newProjRemoteSshUrl = HelpersTaon.git.originHttpToSsh(
+    const newProjRemoteSshUrl = UtilsGit.originHttpToSsh(
       linkedProjectToAdd.remoteUrl(),
     );
 
@@ -313,7 +314,7 @@ export class BaseLinkedProjects<
         if (
           !projOrProjName.remoteUrl() &&
           currentRemoteUrl &&
-          HelpersTaon.git.isValidRepoUrl(currentRemoteUrl)
+          UtilsGit.isValidRepoUrl(currentRemoteUrl)
         ) {
           projOrProjName.repoUrl = currentRemoteUrl.replace(
             path.basename(currentRemoteUrl),

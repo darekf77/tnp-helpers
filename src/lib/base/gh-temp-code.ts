@@ -2,6 +2,7 @@ import { config, dotTaonFolder, Helpers } from 'tnp-core/src';
 import { crossPlatformPath, os, path, UtilsOs } from 'tnp-core/src';
 
 import { HelpersTaon } from '../index';
+import { UtilsGit } from '../utils-git';
 
 import { BaseProject } from './classes/base-project';
 
@@ -93,7 +94,7 @@ export class GhTempCode {
     //#region @backendFunc
     Helpers.run(`git reset --soft HEAD~1`, { cwd: this.tempPathRepo }).sync();
     Helpers.info(`Restored last commit in ${this.tempPathRepo}...`);
-    const { created, modified } = HelpersTaon.git.getListOfCurrentGitChanges(
+    const { created, modified } = UtilsGit.getListOfCurrentGitChanges(
       this.tempPathRepo,
     );
     const filesToRestore = [...created, ...modified].map(f =>

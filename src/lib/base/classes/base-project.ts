@@ -19,6 +19,7 @@ import {
   CommandActionType,
   PushProcessOptions,
 } from '../../models';
+import { UtilsGit } from '../../utils-git';
 import { UtilsTypescript } from '../../utils-typescript'; // @esmRemove
 
 import type { BaseDocker } from './base-docker';
@@ -943,7 +944,7 @@ Would you like to update current project configuration?`)
 
       this.linkedProjects.addLinkedProjects(
         linkedProjects.map(c => {
-          c.repoUrl = HelpersTaon.git.originSshToHttp(c.repoUrl);
+          c.repoUrl = UtilsGit.originSshToHttp(c.repoUrl);
           return c;
         }),
         { skipFormat: true },

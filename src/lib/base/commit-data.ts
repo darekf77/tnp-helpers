@@ -1,8 +1,8 @@
 //#region imports
 import { _, Utils } from 'tnp-core/src';
-import { Helpers, path } from 'tnp-core/src';
+import { path } from 'tnp-core/src';
 
-import { HelpersTaon } from '../index';
+import { UtilsGit } from '../utils-git';
 //#endregion
 
 //#region open source proviers
@@ -197,7 +197,7 @@ export class CommitData {
           // console.log('project', project?.name);
           if (issue.split('/').length === 2 && !!currentOrigin) {
             // console.log('issue', issue);
-            const origin = HelpersTaon.git.originSshToHttp(currentOrigin);
+            const origin = UtilsGit.originSshToHttp(currentOrigin);
             const provider = _.first(origin.replace('https://', '').split('/'));
             const cleanUserWithPath = origin
               .replace('https://', '')
@@ -574,7 +574,9 @@ export class CommitData {
 
   //#region fields
   private _message: string;
+
   typeOfCommit: TypeOfCommit;
+
   /**
    * ex. JIRA-2132 or MYJIRAREFIX-234234
    */
@@ -593,6 +595,7 @@ export class CommitData {
    * when set -> jiraIssuesAreOutsideBrackets is true
    */
   readonly commitModuleName: string;
+
   readonly teamID: string;
   //#endregion
 
@@ -615,6 +618,7 @@ export class CommitData {
   get message() {
     return this.clearMessage(this._message);
   }
+
   set message(message) {
     this._message = this.clearMessage(message);
   }
@@ -653,7 +657,7 @@ export class CommitData {
     //   console.log('project', this.project?.name);
     //   if (issue.split('/').length === 1 && !!this.project) {
     //     console.log('issue', issue);
-    //     const origin = HelpersTaon.git.originSshToHttp(this.project.git.originURL);
+    //     const origin = UtilsGit.originSshToHttp(this.project.git.originURL);
     //     const provider = _.first(origin.replace('https://', '').split('/'));
     //     const cleanUserWithPath = origin
     //       .replace('https://', '')
@@ -673,9 +677,7 @@ export class CommitData {
   //#region methods & getters / commit message git commit -m
   get commitMessage(): string {
     //#region @backendFunc
-    if (
-      this.message === HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT()
-    ) {
+    if (this.message === UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT()) {
       return this.message;
     }
     const otherIssues = this.issuesFromOtherProjects || [];
@@ -851,9 +853,7 @@ export class CommitData {
   //#region methods & getters / is action commit
   get isActionCommit() {
     //#region @backendFunc
-    return (
-      this.message === HelpersTaon.git.getACTION_MSG_RESET_GIT_HARD_COMMIT()
-    );
+    return this.message === UtilsGit.getACTION_MSG_RESET_GIT_HARD_COMMIT();
     //#endregion
   }
   //#endregion

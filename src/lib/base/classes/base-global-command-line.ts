@@ -49,6 +49,7 @@ import {
 } from '../../index';
 import { UtilsHttpServer, UtilsLineCount } from '../../utils';
 import { UtilsFFmpeg } from '../../utils-ffmpeg';
+import { UtilsGit } from '../../utils-git';
 import { UtilsTypescript } from '../../utils-typescript';
 import { TypeOfCommit, CommitData } from '../commit-data';
 import { PULL_ACTION_NAME, PUSH_ACTION_NAME } from '../constants';
@@ -167,7 +168,7 @@ export class BaseGlobalCommandLine<
   //#region commands / count commits
   countCommits() {
     //#region @backendFunc
-    console.log(HelpersTaon.git.countCommits(this.cwd));
+    console.log(UtilsGit.countCommits(this.cwd));
     this._exit();
     //#endregion
   }
@@ -969,9 +970,9 @@ ${
       console.log(
         `Resetting soft ${
           n + 1
-        } commit "${HelpersTaon.git.lastCommitMessage(this.cwd)}"`,
+        } commit "${UtilsGit.lastCommitMessage(this.cwd)}"`,
       );
-      HelpersTaon.git.resetSoftHEAD(this.cwd, 1);
+      UtilsGit.resetSoftHEAD(this.cwd, 1);
     });
 
     this._exit();
@@ -1767,17 +1768,17 @@ ${lastCommitMessage}
     //#region @backendFunc
     let newOriginNameOrUrl: string = this.firstArg;
     if (newOriginNameOrUrl === 'ssh') {
-      newOriginNameOrUrl = HelpersTaon.git.originHttpToSsh(
-        HelpersTaon.git.getOriginURL(this.cwd),
+      newOriginNameOrUrl = UtilsGit.originHttpToSsh(
+        UtilsGit.getOriginURL(this.cwd),
       );
     }
     if (newOriginNameOrUrl === 'http') {
-      newOriginNameOrUrl = HelpersTaon.git.originSshToHttp(
-        HelpersTaon.git.getOriginURL(this.cwd),
+      newOriginNameOrUrl = UtilsGit.originSshToHttp(
+        UtilsGit.getOriginURL(this.cwd),
       );
     }
 
-    if (HelpersTaon.git.isInsideGitRepo(this.cwd)) {
+    if (UtilsGit.isInsideGitRepo(this.cwd)) {
       Helpers.run(`git remote rm origin`, { cwd: this.cwd }).sync();
       Helpers.run(`git remote add origin ${newOriginNameOrUrl} `, {
         cwd: this.cwd,
@@ -1855,7 +1856,7 @@ ${lastCommitMessage}
   CHECK_TAG_EXISTS() {
     //#region @backendFunc
     Helpers.info(
-      `tag "${this.firstArg}"  exits = ${HelpersTaon.git.checkTagExists(
+      `tag "${this.firstArg}"  exits = ${UtilsGit.checkTagExists(
         this.firstArg,
       )} `,
     );
@@ -2056,7 +2057,7 @@ ${lastCommitMessage}
     if (!(await this.cwdIsProject({ requireProjectWithGitRoot: true }))) {
       return;
     }
-    const allTags = await HelpersTaon.git.getAllTags(this.cwd);
+    const allTags = await UtilsGit.getAllTags(this.cwd);
     console.log(allTags);
     this._exit();
     //#endregion
@@ -2068,7 +2069,7 @@ ${lastCommitMessage}
     //#region @backendFunc
     let tagToRemove = this.firstArg;
     if (!tagToRemove) {
-      const allTags = await HelpersTaon.git.getAllTags(this.cwd);
+      const allTags = await UtilsGit.getAllTags(this.cwd);
       tagToRemove = await UtilsTerminal.select({
         question: `Select tag to remove`,
         autocomplete: true,
@@ -2078,7 +2079,7 @@ ${lastCommitMessage}
       });
     }
 
-    HelpersTaon.git.removeTag(this.cwd, tagToRemove);
+    UtilsGit.removeTag(this.cwd, tagToRemove);
     this._exit();
     //#endregion
   }
@@ -2088,7 +2089,7 @@ ${lastCommitMessage}
   BRANCH_NAME() {
     //#region @backendFunc
     console.log(
-      `current branch name: "${HelpersTaon.git.currentBranchName(process.cwd())}"`,
+      `current branch name: "${UtilsGit.currentBranchName(process.cwd())}"`,
     );
     this._exit();
     //#endregion
@@ -2098,21 +2099,21 @@ ${lastCommitMessage}
   //#region commands / remotes
   REMOTES() {
     //#region @backendFunc
-    console.log(HelpersTaon.git.allOrigins(this.cwd));
+    console.log(UtilsGit.allOrigins(this.cwd));
     this._exit();
     //#endregion
   }
 
   async SET_REMOTE_SSH() {
     //#region @backendFunc
-    await HelpersTaon.git.changeRemoteFromHttpsToSSh(this.cwd);
+    await UtilsGit.changeRemoteFromHttpsToSSh(this.cwd);
     this._exit();
     //#endregion
   }
 
   async SET_REMOTE_http() {
     //#region @backendFunc
-    await HelpersTaon.git.changeRemoveFromSshToHttps(this.cwd);
+    await UtilsGit.changeRemoveFromSshToHttps(this.cwd);
     this._exit();
     //#endregion
   }
@@ -2140,41 +2141,35 @@ ${lastCommitMessage}
   origin() {
     //#region @backendFunc
     this._resolveChildFromArg();
-    console.log(HelpersTaon.git.getOriginURL(this.cwd));
+    console.log(UtilsGit.getOriginURL(this.cwd));
     this._exit();
     //#endregion
   }
 
   remote() {
     //#region @backendFunc
-    console.log(HelpersTaon.git.getOriginURL(this.cwd));
+    console.log(UtilsGit.getOriginURL(this.cwd));
     this._exit();
     //#endregion
   }
 
   originHttp() {
     //#region @backendFunc
-    console.log(
-      HelpersTaon.git.originSshToHttp(HelpersTaon.git.getOriginURL(this.cwd)),
-    );
+    console.log(UtilsGit.originSshToHttp(UtilsGit.getOriginURL(this.cwd)));
     this._exit();
     //#endregion
   }
 
   originHttps() {
     //#region @backendFunc
-    console.log(
-      HelpersTaon.git.originSshToHttp(HelpersTaon.git.getOriginURL(this.cwd)),
-    );
+    console.log(UtilsGit.originSshToHttp(UtilsGit.getOriginURL(this.cwd)));
     this._exit();
     //#endregion
   }
 
   originssh() {
     //#region @backendFunc
-    console.log(
-      HelpersTaon.git.originHttpToSsh(HelpersTaon.git.getOriginURL(this.cwd)),
-    );
+    console.log(UtilsGit.originHttpToSsh(UtilsGit.getOriginURL(this.cwd)));
     this._exit();
     //#endregion
   }
@@ -2189,7 +2184,7 @@ ${lastCommitMessage}
   //#region commands / git config
   async gitConfig() {
     //#region @backendFunc
-    const root = HelpersTaon.git.findGitRoot(this.cwd);
+    const root = UtilsGit.findGitRoot(this.cwd);
     await UtilsVSCode.openFile([root, '.git', 'config']);
     this._exit();
     //#endregion
@@ -2199,7 +2194,7 @@ ${lastCommitMessage}
   //#region commands / lastCommitHash
   LAST_COMMIT_HASH() {
     //#region @backendFunc
-    console.log(HelpersTaon.git.lastCommitHash(this.cwd));
+    console.log(UtilsGit.lastCommitHash(this.cwd));
     this._exit();
     //#endregion
   }
@@ -2385,13 +2380,13 @@ ${lastCommitMessage}
 
     if (originType) {
       if (originType === 'ssh') {
-        url = HelpersTaon.git.originHttpToSsh(url);
+        url = UtilsGit.originHttpToSsh(url);
       }
       if (originType === 'http') {
-        url = HelpersTaon.git.originSshToHttp(url);
+        url = UtilsGit.originSshToHttp(url);
       }
     }
-    await HelpersTaon.git.clone({
+    await UtilsGit.clone({
       url,
       cwd: this.cwd,
     });

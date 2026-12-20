@@ -3,6 +3,7 @@ import { Helpers, config } from 'tnp-core/src';
 import { path } from 'tnp-core/src';
 
 import { HelpersTaon } from '../../index';
+import { UtilsGit } from '../../utils-git';
 
 import { BaseFeatureForProject } from './base-feature-for-project';
 import type { BaseProject } from './base-project';
@@ -19,7 +20,6 @@ export class BaseStaticPages<
 
   //#region clear folder for gh-pages
   protected async cleanFolderForStaticPages(pathToBranchRepoFolder: string) {
-
     //#region @backendFunc
     const noAllowedToDeleteFiles = [config.file._gitignore];
     const noAllowedToDeleteFolders = ['.git'];
@@ -36,7 +36,6 @@ export class BaseStaticPages<
       }
     }
     //#endregion
-
   }
   //#endregion
 
@@ -46,7 +45,10 @@ export class BaseStaticPages<
   }
 
   get mainFolderAbsPath() {
-    return this.project.pathFor([this.TMP_STATIC_PAGE_SITE_REPOS, this.mainFolder]);
+    return this.project.pathFor([
+      this.TMP_STATIC_PAGE_SITE_REPOS,
+      this.mainFolder,
+    ]);
   }
   //#endregion
 
@@ -58,7 +60,6 @@ export class BaseStaticPages<
 
   //#region init
   async init(mainFolder: string, completeProcess = false) {
-
     //#region @backendFunc
     this.project.cache['mainFolder'] = mainFolder;
     const tempRepoPath = this.project.pathFor([
@@ -66,13 +67,13 @@ export class BaseStaticPages<
       mainFolder,
     ]);
     if (!Helpers.exists(tempRepoPath)) {
-      await HelpersTaon.git.clone({
+      await UtilsGit.clone({
         cwd: this.project.pathFor(this.TMP_STATIC_PAGE_SITE_REPOS),
         url: this.project.git.originURL,
         destinationFolderName: mainFolder,
       });
     }
-    HelpersTaon.git.checkout(tempRepoPath, this.pagesBranchName, {
+    UtilsGit.checkout(tempRepoPath, this.pagesBranchName, {
       createBranchIfNotExists: true,
       switchBranchWhenExists: true,
     });
@@ -89,10 +90,10 @@ export class BaseStaticPages<
       });
     }
     if (completeProcess) {
-      HelpersTaon.git.stageAllFiles(tempRepoPath);
-      HelpersTaon.git.commit(tempRepoPath, 'update docs');
+      UtilsGit.stageAllFiles(tempRepoPath);
+      UtilsGit.commit(tempRepoPath, 'update docs');
       try {
-        await HelpersTaon.git.pushCurrentBranch(tempRepoPath);
+        await UtilsGit.pushCurrentBranch(tempRepoPath);
       } catch (error) {
         Helpers.error(
           `Cannot push to ${this.pagesBranchName} branch`,
@@ -126,8 +127,6 @@ export class BaseStaticPages<
       }
     }
     //#endregion
-
   }
   //#endregion
-
 }
