@@ -298,9 +298,10 @@ export class BaseVscodeHelpers<
 
     if (action === 'hide-files') {
       this.modifyVscode(settings => {
-        settings['files.exclude'] =
-          this.project.ignoreHide.getVscodeFilesFoldersAndPatternsToHide() ||
-          {};
+        const filesToHide =
+          this.project.ignoreHide.getVscodeFilesFoldersAndPatternsToHide();
+        // console.log({ filesToHide });
+        settings['files.exclude'] = filesToHide || {};
         return settings;
       });
       if (!skipSaving) {
