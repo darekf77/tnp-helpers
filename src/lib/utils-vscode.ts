@@ -251,7 +251,7 @@ export namespace UtilsVSCode {
       'rogalmic.bash-debug',
       'Gruntfuggly.todo-tree',
       'saber2pr.file-git-history',
-      'unifiedjs.vscode-mdx',
+      // 'unifiedjs.vscode-mdx',
       'Malo.copy-json-path',
       'aaron-bond.better-comments',
       'mikestead.dotenv',
