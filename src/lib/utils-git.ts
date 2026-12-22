@@ -746,17 +746,23 @@ export namespace UtilsGit {
   //#endregion
 
   //#region helpers / git path
+  //#region helpers / git path
   function gitPath(cwd: string, name: string): string {
     //#region @backendFunc
-    return child_process
-      .execSync(`git rev-parse --git-path ${name}`, {
+
+    const result = child_process
+      .execFileSync('git', ['rev-parse', '--git-path', name], {
         cwd,
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
       })
       .trim();
+
+    return crossPlatformPath(path.resolve(cwd, result));
+
     //#endregion
   }
+  //#endregion
   //#endregion
 
   //#region is rebasing
@@ -2504,27 +2510,36 @@ ${cwd}
   //#region hard sync with remote
   export const hardSyncWithRemote = async (
     cwd: string,
-    options: { remoteName?: string; branchName?: string } = {},
+    options: {
+      remoteName?: string;
+      branchName?: string;
+      throwErrors?: boolean;
+    } = {},
   ): Promise<'synced' | 'skipped'> => {
     //#region @backendFunc
-    options = options || {};
+
+    const {
+      remoteName: remote = 'origin',
+      branchName: expectedBranch,
+      throwErrors = false,
+    } = options || {};
+
+    //#region helpers
+
     const git = (...args: string[]): string =>
       child_process
         .execFileSync('git', args, {
           cwd,
           encoding: 'utf8',
-          stdio: ['inherit', 'pipe', 'inherit'],
+          stdio: ['inherit', 'pipe', 'pipe'],
         })
         .trim();
 
-    const remote = options.remoteName ?? 'origin';
-    const branch = git('branch', '--show-current');
-    if (!branch || (options.branchName && options.branchName !== branch)) {
-      throw new Error(`Detached HEAD or unexpected branch in ${cwd}`);
-    }
-    const head = git('rev-parse', '--verify', 'HEAD');
-    const checkState = (): void => {
-      const busy = [
+    const gitPathExists = (name: string): boolean =>
+      fse.existsSync(path.resolve(cwd, git('rev-parse', '--git-path', name)));
+
+    const isBusy = (): boolean =>
+      [
         'rebase-merge',
         'rebase-apply',
         'MERGE_HEAD',
@@ -2532,89 +2547,380 @@ ${cwd}
         'REVERT_HEAD',
         'BISECT_LOG',
         'sequencer',
-      ].some(name =>
-        fse.existsSync(path.resolve(cwd, git('rev-parse', '--git-path', name))),
+      ].some(gitPathExists);
+
+    const isDirty = (): boolean =>
+      !!git(
+        'status',
+        '--porcelain',
+        '--untracked-files=normal',
+        '--ignore-submodules=none',
       );
-      if (
-        busy ||
-        git('branch', '--show-current') !== branch ||
-        git('rev-parse', 'HEAD') !== head ||
-        git(
-          'status',
-          '--porcelain',
-          '--untracked-files=normal',
-          '--ignore-submodules=none',
-        )
-      ) {
-        throw new Error(`Repository changed, dirty or busy: ${cwd}`);
+
+    const checkState = (expectedBranch: string, expectedHead: string): void => {
+      if (isBusy()) {
+        throw new Error('Repository is in a temporary Git operation.');
+      }
+
+      if (git('branch', '--show-current') !== expectedBranch) {
+        throw new Error('Current branch changed during synchronization.');
+      }
+
+      if (git('rev-parse', '--verify', 'HEAD') !== expectedHead) {
+        throw new Error('HEAD changed during synchronization.');
+      }
+
+      if (isDirty()) {
+        throw new Error('Repository has uncommitted changes.');
       }
     };
 
-    checkState();
-    git('remote', 'get-url', '--', remote);
-    const target = `refs/remotes/${remote}/${branch}`;
-    git(
-      'fetch',
-      '--tags',
-      '--no-recurse-submodules',
-      '--',
-      remote,
-      `+refs/heads/${branch}:${target}`,
-    );
-    const tip = git('rev-parse', '--verify', target + '^{commit}');
-    if (head === tip) return 'synced';
+    const getErrorMessage = (error: any): string =>
+      error?.stderr?.toString()?.trim() || error?.message || String(error);
 
-    const result = child_process.spawnSync('git', ['merge-base', head, tip], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0 && result.status !== 1) {
-      throw new Error(
-        `git merge-base failed in ${cwd} (status ${result.status})`,
-      );
-    }
+    //#endregion
 
-    let base = result.stdout.trim();
-    if (result.status === 1) {
-      if (git('rev-parse', '--is-shallow-repository') === 'true') {
-        throw new Error(
-          `Incomplete history in ${cwd}. Deepen the clone and retry.`,
+    let forceApprovedFor: string | undefined;
+
+    while (true) {
+      let noCommonCommit = false;
+      let shallowRepository = false;
+      let currentSyncKey: string | undefined;
+
+      try {
+        //#region validate repository
+
+        if (git('rev-parse', '--is-inside-work-tree') !== 'true') {
+          throw new Error('Not a Git working tree.');
+        }
+
+        if (isBusy()) {
+          throw new Error('Repository is in a temporary Git operation.');
+        }
+
+        const branch = git('branch', '--show-current');
+
+        if (!branch) {
+          throw new Error('Repository is in detached HEAD state.');
+        }
+
+        if (expectedBranch && expectedBranch !== branch) {
+          throw new Error(
+            `Expected branch "${expectedBranch}", ` +
+              `but current branch is "${branch}".`,
+          );
+        }
+
+        const head = git('rev-parse', '--verify', 'HEAD');
+
+        checkState(branch, head);
+
+        //#endregion
+
+        //#region fetch remote
+
+        git('remote', 'get-url', '--', remote);
+
+        const target = `refs/remotes/${remote}/${branch}`;
+
+        Helpers.info(`[hardSyncWithRemote] Fetching ${remote}/${branch}...`);
+
+        git(
+          'fetch',
+          '--tags',
+          '--no-recurse-submodules',
+          '--',
+          remote,
+          `+refs/heads/${branch}:${target}`,
         );
-      }
-      if (global['taonNonInteractive']) {
+
+        const tip = git('rev-parse', '--verify', `${target}^{commit}`);
+
+        checkState(branch, head);
+
+        if (head === tip) {
+          Helpers.info(`[hardSyncWithRemote] Already synchronized: ${cwd}`);
+
+          return 'synced';
+        }
+
+        //#endregion
+
+        //#region find common commit
+
+        const result = child_process.spawnSync(
+          'git',
+          ['merge-base', head, tip],
+          {
+            cwd,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        );
+
+        if (result.error) {
+          throw result.error;
+        }
+
+        if (result.status !== 0 && result.status !== 1) {
+          throw new Error(
+            result.stderr?.trim() ||
+              `git merge-base failed (status ${result.status})`,
+          );
+        }
+
+        let base = result.stdout.trim();
+
+        currentSyncKey = JSON.stringify([remote, branch, head, tip]);
+
+        if (result.status === 1) {
+          shallowRepository =
+            git('rev-parse', '--is-shallow-repository') === 'true';
+
+          if (shallowRepository) {
+            throw new Error(
+              'Cannot find common commit because Git history ' +
+                'may be incomplete (shallow repository).',
+            );
+          }
+
+          noCommonCommit = true;
+
+          if (forceApprovedFor !== currentSyncKey) {
+            throw new Error(
+              `No common commit between HEAD and ${remote}/${branch}.`,
+            );
+          }
+
+          base = tip;
+        }
+
+        if (!base) {
+          throw new Error('Missing merge base.');
+        }
+
+        // Force approval is valid for one attempt only.
+        forceApprovedFor = undefined;
+
+        //#endregion
+
+        //#region synchronize repository
+
+        checkState(branch, head);
+
+        if (head !== base) {
+          const backup = `refs/taon/backups/${branch}/${head}`;
+
+          git('update-ref', backup, head);
+
+          Helpers.info(`[hardSyncWithRemote] Saved previous HEAD:\n${backup}`);
+
+          checkState(branch, head);
+
+          Helpers.info(`[hardSyncWithRemote] Resetting to ${base}`);
+
+          git('reset', '--hard', base);
+        }
+
+        // Fetch is already completed.
+        // No additional git pull or rebase is necessary.
+        checkState(branch, base);
+
+        if (base !== tip) {
+          git('merge', '--ff-only', '--no-overwrite-ignore', tip);
+        }
+
+        checkState(branch, tip);
+
+        Helpers.info(`[hardSyncWithRemote] Successfully synchronized:\n${cwd}`);
+
+        return 'synced';
+
+        //#endregion
+      } catch (error) {
+        //#region handle synchronization error
+
+        forceApprovedFor = undefined;
+
+        if (throwErrors) {
+          throw error;
+        }
+
         Helpers.warn(
-          `Skipping ${cwd}: no common commit with ${remote}/${branch}`,
+          `[hardSyncWithRemote] Cannot synchronize repository:\n` +
+            `${cwd}\n\n` +
+            `${getErrorMessage(error)}`,
         );
-        return 'skipped';
+
+        if (
+          global['taonNonInteractive'] ||
+          !process.stdin.isTTY ||
+          !process.stdout.isTTY
+        ) {
+          Helpers.warn(`[hardSyncWithRemote] Skipping repository: ${cwd}`);
+
+          return 'skipped';
+        }
+
+        //#endregion
+
+        //#region recovery menu
+
+        type RecoveryAction =
+          | 'again'
+          | 'openInVscode'
+          | 'abortGitTemporaryOperations'
+          | 'stash'
+          | 'unshallow'
+          | 'force'
+          | 'skip'
+          | 'exit';
+
+        const choices: Partial<Record<RecoveryAction, { name: string }>> = {
+          again: {
+            name: 'Try hard sync again',
+          },
+          openInVscode: {
+            name: 'Open repository in VSCode and retry',
+          },
+          abortGitTemporaryOperations: {
+            name: 'Abort temporary Git operations and retry',
+          },
+          stash: {
+            name: 'Stash local changes and retry',
+          },
+        };
+
+        if (shallowRepository) {
+          choices.unshallow = {
+            name: 'Download complete Git history and retry',
+          };
+        }
+
+        if (noCommonCommit) {
+          choices.force = {
+            name: 'Force sync and replace local commit history',
+          };
+        }
+
+        choices.skip = {
+          name: 'Skip this repository',
+        };
+
+        choices.exit = {
+          name: 'Exit process',
+        };
+
+        let action: RecoveryAction;
+
+        try {
+          action = await UtilsTerminal.select<RecoveryAction>({
+            question: `What to do with "${path.basename(cwd)}"?`,
+            choices,
+          });
+        } catch (menuError) {
+          Helpers.warn(getErrorMessage(menuError));
+          return 'skipped';
+        }
+
+        //#endregion
+
+        //#region execute recovery action
+
+        try {
+          switch (action) {
+            case 'again': {
+              break;
+            }
+
+            case 'openInVscode': {
+              await UtilsVSCode.openFolder(cwd);
+
+              await UtilsTerminal.pressAnyKeyToContinueAsync({
+                message:
+                  'Fix your repository and press any key ' +
+                  'to try hard sync again...',
+              });
+
+              break;
+            }
+
+            case 'abortGitTemporaryOperations': {
+              abortAllGitTemporaryOperations(cwd);
+
+              if (isBusy()) {
+                Helpers.warn('Some temporary Git operations are still active.');
+              }
+
+              break;
+            }
+
+            case 'stash': {
+              if (isBusy()) {
+                Helpers.warn('Abort temporary Git operations before stashing.');
+
+                break;
+              }
+
+              git(
+                'stash',
+                'push',
+                '--include-untracked',
+                '-m',
+                `Taon hard sync backup ${new Date().toISOString()}`,
+              );
+
+              Helpers.info('Local changes saved in Git stash.');
+
+              break;
+            }
+
+            case 'unshallow': {
+              git(
+                'fetch',
+                '--unshallow',
+                '--no-recurse-submodules',
+                '--',
+                remote,
+              );
+
+              break;
+            }
+
+            case 'force': {
+              forceApprovedFor = currentSyncKey;
+              break;
+            }
+
+            case 'skip': {
+              Helpers.warn(`[hardSyncWithRemote] Skipping repository: ${cwd}`);
+
+              return 'skipped';
+            }
+
+            case 'exit': {
+              process.exit(0);
+            }
+
+            default: {
+              return 'skipped';
+            }
+          }
+        } catch (recoveryError) {
+          Helpers.warn(
+            `[hardSyncWithRemote] Recovery action failed:\n` +
+              `${getErrorMessage(recoveryError)}`,
+          );
+        }
+
+        //#endregion
+
+        // Always start from the beginning.
+        // Recalculate branch, HEAD, remote tip and merge base.
+        continue;
       }
-      const choices = {
-        skip: { name: 'Skip pulling' },
-        force: { name: 'Force pull and replace local changes' },
-        openInVscode: { name: 'Open in VS Code and skip this repository' },
-        exit: { name: 'Exit process' },
-      };
-      const action = await UtilsTerminal.select<keyof typeof choices>({
-        question: `No common commit in ${cwd} with ${remote}/${branch}. What to do?`,
-        choices,
-      });
-      if (action === 'exit') process.exit(1);
-      if (action === 'openInVscode') await UtilsVSCode.openFolder(cwd);
-      if (action !== 'force') return 'skipped';
-      base = tip;
     }
-    if (!base) throw new Error(`Missing merge base in ${cwd}`);
-    checkState();
-    if (head !== base) {
-      const backup = `refs/taon/backups/${branch}/${head}`;
-      git('update-ref', backup, head);
-      Helpers.info(`Saved previous HEAD in ${cwd}: ${backup}`);
-      git('reset', '--hard', base);
-    }
-    // Fetch already completed. Fast-forward to the exact commit we inspected.
-    if (base !== tip) git('merge', '--ff-only', '--no-overwrite-ignore', tip);
-    return 'synced';
+
     //#endregion
   };
   //#endregion
