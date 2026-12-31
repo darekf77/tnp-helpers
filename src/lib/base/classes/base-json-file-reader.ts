@@ -1,4 +1,3 @@
-
 import { config, Helpers } from 'tnp-core/src';
 import { crossPlatformPath, path, _ } from 'tnp-core/src';
 
@@ -126,6 +125,7 @@ export class BaseJsonFileReader<DATA> {
           this.data = _.cloneDeep(this.defaultValue as any);
         }
       } catch (error) {
+        Helpers.error(`Problem with reading json in ${this.path}`, true, true);
         if (this.defaultValue) {
           this.data = _.cloneDeep(this.defaultValue as any);
         } else {
