@@ -30,7 +30,6 @@
 /**/*.i18n.data.ts
 /**/dist-*
 /**/dist*
-/**/node_modules
 /**/tmp-*
 /**/tmp*
 /**/tsconfig*

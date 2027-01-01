@@ -412,6 +412,9 @@ ${projectsThatShouldBeLinked
           cloneAndExit: {
             name: 'Clone missing projects and exit process',
           },
+          skip: {
+            name: 'Skip cloning and continue',
+          },
           exit: {
             name: 'Exit process',
           },
@@ -421,6 +424,10 @@ ${projectsThatShouldBeLinked
           choices: optionsClone,
           question: `What do you want to do with missing linked projects ?`,
         });
+
+        if (res === 'skip') {
+          return;
+        }
 
         if (res === 'cloneAndContinue' || res === 'cloneAndExit') {
           for (const linkedProj of projectsThatShouldBeLinked) {
